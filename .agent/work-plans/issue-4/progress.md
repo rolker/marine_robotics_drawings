@@ -220,3 +220,25 @@ Owner's answers at the plan checkpoint (second Plan Review verdict ready, at pla
 - Q1: "Proceed with fixes". The implementer fixes the second review's minor findings as part of implementation: renamed SVGs must be checked (review finding 3: include R in the diff filter or use --no-renames, with a test); namespaces for an inserted metadata block are declared on the inserted <metadata> element, and the post-write guard is a before/after fingerprint comparison (finding 4); titles-file rules for re-runs and subsets are defined, and the backfill covers every *.svg present rather than a fixed 16 (finding 5); the refusal to commit author.toml runs even when no SVG is staged, with a test (finding 6). Finding 1 (issue Decided section) was done by the host before this checkpoint.
 - Q2, hook install: "Agent, during this PR". The agent runs install_hooks.sh in the owner's clone before the backfill commit, so the hook checks that commit.
 - Q3, the four SVGs with embedded raster images of unrecorded source (annotated_drix_image.svg, mobile_lab.svg, nui.svg, nui-drix-nautilus.svg): "Tell me per file". The owner will say per file which are his; files that are not his get a different rights note. Until the host relays those answers, the backfill must not stamp these four files.
+
+## Implementation
+**Status**: partial
+**When**: 2026-12-08 11:37 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Branch**: feature/issue-4 at `73728ab`
+
+All code, tests and docs are done (plan steps 1-9 and 11). The only remaining step is the backfill (step 10: hook install, `fill` on the SVGs, `satellite.png` export, one separate commit), waiting on owner inputs: the titles file and the per-file rights decision on the four SVGs with embedded images. No SVG or PNG in the repository was changed, `install_hooks.sh` was not run and no git config was changed.
+
+Commits: `73728ab` Add PNG export and SVG metadata check with a pre-commit hook.
+
+- `scripts/drawings.py` (new, stdlib only): `fill`, `export` and `check`, as in the plan.
+- `scripts/hooks/pre-commit` and `scripts/install_hooks.sh` (new, executable).
+- `tests/test_drawings.py` (new): 58 tests in temporary repositories, including the hook flow with a fake Inkscape and two export tests with the real headless Inkscape 1.2.2. Result: `Ran 58 tests in 1.662s` / `OK`.
+- `.gitignore`: adds `/author.toml` and `__pycache__/`. `README.md`: new "Metadata and PNG exports" section (the (c) line is unchanged). `.agents/README.md`: export pipeline, layout, build and test, and pitfalls updated.
+- Plan-checkpoint fixes, each with tests:
+  - Renamed SVGs are checked (`--no-renames`).
+  - Missing namespaces are declared on the `<metadata>` element, and a fingerprint guard runs before every write.
+  - Titles-file rules: a key must name an SVG present in the working tree. Entries for drawings not being filled are ignored, and an entry for a drawing that already has a title is ignored with a note. Without file arguments, fill covers every `*.svg` present.
+  - A staged `author.toml` is refused even with no SVG staged.
+- Fingerprint definition: the sha256 of the SVG without the root's first `<metadata>` element and the whitespace directly before it. Including that whitespace keeps an inserted block from changing the fingerprint.
+- A dry run of the backfill in a throwaway scratch clone (placeholder titles, fixture author file) filled the 12 SVGs without embedded images. `check` then passed every existing PNG as unchanged and reported only `satellite.png` missing.
