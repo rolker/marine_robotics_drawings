@@ -419,3 +419,13 @@ No GitHub reviews, conversation comments or CI checks on the head (the repo has 
 - [x] (suggestion, Local Review (Pre-Push) @ `6fa2c71` covers ce5c9bd via bookkeeping) The owner's decision to stamp annotated_drix_image.svg was missing from the timeline. Addressed: the publish `## Checkpoint` quotes the decision and marks the round-2 bulk-fill suggestion moot — `.agent/work-plans/issue-4/progress.md`
 
 ### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 12:22 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: findings
+**Decision**: address
+
+Owner's answer at the findings checkpoint (Integrated Review bee1346, one open suggestion): "Fix F1 first". F1: scripts/drawings.py:355, a field holding only a character reference such as <dc:title>&#x20;</dc:title> is refused by fill (safely, nothing written) but the message wrongly says it "holds a comment, processing instruction or CDATA".
