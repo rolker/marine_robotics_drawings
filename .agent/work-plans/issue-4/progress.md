@@ -483,7 +483,7 @@ No GitHub reviews, conversation comments or CI checks on the pushed head 4035cee
 ### Findings
 - [ ] (suggestion, Local Review @ `4035cee` covers 02bcac5 via bookkeeping) fill and check still disagree on two inputs: a non-UTF-8 drawing with a literal no-break-space byte in a field, and an internal-DTD entity that expands to whitespace (`&sp;`). `_blank_text` parses `<x>` + raw without the document's encoding or DTD, so it returns False. check then asks for fill, and fill refuses ("does not read as empty"). Nothing is written, and no drawing in the repo uses either form — `scripts/drawings.py:340`, `:373`
 - [ ] (suggestion, Local Review @ `4035cee` covers 02bcac5 via bookkeeping) When the hook exports stale PNGs, the `partial` guard compares only the SVG (`rel`) with the index. A working-tree PNG with unstaged changes is overwritten by `png.write_bytes` without a warning. Extend the guard to the PNG, or refuse when the PNG differs from the index — `scripts/drawings.py:892`, `:781`
-- [ ] (suggestion, Local Review @ `4035cee` covers 02bcac5 via bookkeeping) `first_commit_year` passes the drawing name to `git log` as a pathspec, so a glob character (`a[1].svg`) can match another file's history and change the date fill writes. Use `git --literal-pathspecs log`, as the git add hint does — `scripts/drawings.py:120`
+- [x] (suggestion, Local Review @ `4035cee` covers 02bcac5 via bookkeeping) `first_commit_year` passes the drawing name to `git log` as a pathspec, so a glob character (`a[1].svg`) can match another file's history and change the date fill writes. Use `git --literal-pathspecs log`, as the git add hint does — `scripts/drawings.py:120`
 
 ### False positives
 

@@ -587,6 +587,16 @@ class FillTest(TempRepoCase):
         self.assertEqual(code, 0, err)
         self.assertEqual(drawings.read_fields(self.repo.read("a.svg"))["date"], "2019")
 
+    def test_year_of_name_with_glob_characters_is_its_own(self):
+        # Unrelated content, so --follow's copy detection does not link the two.
+        self.repo.write("a1.svg", "".join("line %d\n" % i for i in range(200)))
+        self.repo.commit("a1.svg", date="2015-05-01T12:00:00+00:00")
+        self.repo.write("a[1].svg", make_svg())
+        self.repo.commit("a[1].svg", date="2019-05-01T12:00:00+00:00")
+        code, _, err = self.fill(["a[1].svg"], titles=self.titles({"a[1].svg": "A boat"}))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(drawings.read_fields(self.repo.read("a[1].svg"))["date"], "2019")
+
     def test_year_of_uncommitted_file_is_this_year(self):
         self.repo.write("a.svg", make_svg())
         self.assertEqual(self.fill(titles=self.titles({"a.svg": "A boat"}))[0], 0)

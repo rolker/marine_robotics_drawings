@@ -117,7 +117,8 @@ def staged_paths(root):
 
 def first_commit_year(root, rel):
     """Year of the commit that added the file; this year if not committed."""
-    out = git(["log", "--diff-filter=A", "--follow", "--format=%ad",
+    # Literal: a name such as a[1].svg must not match a1.svg's history.
+    out = git(["--literal-pathspecs", "log", "--diff-filter=A", "--follow", "--format=%ad",
                "--date=format:%Y", "--", rel], root, check=False).stdout
     lines = out.decode().split()
     return lines[-1] if lines else str(datetime.date.today().year)
