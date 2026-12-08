@@ -156,3 +156,53 @@ Review F4 (the workspace's test=none setting for this project) is outside this r
 **Plan**: `.agent/work-plans/issue-4/plan.md` at `d426dbc`
 
 Revision after the Plan Review and owner checkpoint. Fill takes titles from a TOML file (`--titles`), never invents one. The pre-commit hook checks metadata first, then exports stale PNGs headlessly and stops the commit listing them (never stages; fails with instructions without Inkscape). Backfill is a separate agent commit that needs the owner's author.toml and titles file, and exports satellite.png. Folds in F3, F5, F6, F7, F8; F4 is outside this repo.
+
+## Plan Review
+**Status**: complete
+**When**: 2026-12-08 11:21 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: ready
+
+**Issue**: #4 — Automate PNG export and check SVG author, copyright and licence metadata
+**Plan**: `.agent/work-plans/issue-4/plan.md` at `d426dbc`
+**Branch**: `feature/issue-4`
+
+Second review, of the revision after the plan checkpoint. Repository: rolker/marine_robotics_drawings.
+
+### Evaluation
+
+| Dimension | Verdict | Notes |
+|---|---|---|
+| Scope | Good | 4 new files, 3 edits, then a separate backfill commit (16 SVGs plus `satellite.png`). One branch. |
+| Issue alignment | Good | Every checkpoint answer is carried out: titles given to `fill --titles` from an owner file, fill never invents or overwrites one (Q1); byte fingerprint with `<metadata>` removed kept, no canonical XML (Q1); hook checks metadata, exports stale PNGs headlessly, stops, never stages (Q2); agent runs the backfill as its own commit, exports `satellite.png` in it, never touches `author.toml` and stops if either owner input is missing (Q3); plain hook plus install script, agent guide updated, F3/F5/F6/F7/F8 folded in (Q4). Serves: "Project has no goals or design document: none. In plain terms, it keeps each drawing's PNG and its authorship and licence metadata trustworthy." (no project goals or design recorded; not flagged). The issue body itself still states the superseded decisions (finding 1). |
+| File targeting | Good | Files are right; `.agents/README.md` sections named. |
+| Consequences | Good | Previous findings resolved: satellite.png in the backfill commit (F2); the workspace `test=none` setting listed as outside this repo and raised by the host (F4). |
+| Principle alignment | Good | Stdlib only, hook never stages, tests for every rule including the hook flow with a fake Inkscape; prior art stated; design picture: none, stated. One trail gap (finding 1). |
+| ADR compliance | Good | ADR-0004/0005: local hook only is the owner's recorded decision, noted in the README. Nothing else applies. |
+| ROS conventions | N/A | Drawings repo, no ROS code. |
+
+### Findings
+
+Previous review's findings, checked against this revision: F1 resolved by titles through the script, with fill's post-write check that bytes outside `<metadata>` are unchanged; F2 resolved (step 10); F3 resolved (step 3 and tests); F4 outside this repo, in the Consequences table; F5 resolved (exact URL); F6 resolved (no year in `rights`, README says so); F7 resolved (`importlib`, `GIT_CONFIG_GLOBAL=/dev/null`, `-c user.*`); F8 resolved (PNG states defined, both read from the index, staged-PNG-alone gap stated).
+
+New, from a cold read:
+
+1. **[Issue alignment / Leave a trail] Moderate: the issue still states the superseded decisions.** Issue #4's "Decided" sections say "Title: typed by the author in Inkscape. The script does not fill it." and "the author types the titles in Inkscape". The plan-checkpoint answers (titles through `fill --titles`, hook exports then stops, agent runs the backfill) are recorded only in progress.md. The plan's self-check says "Decisions already recorded on the issue; plan cites them", which is not yet true, and a code review that reads the issue will see the title fill as out of scope. Add a dated "Decided 2026-12-08 (plan checkpoint)" block to the issue, or edit the two lines, before implementation.
+2. **[Approach] Minor: step 10 installs the hook in the owner's clone.** `install_hooks.sh` sets `core.hooksPath` in the shared repository config, so it changes the main clone and every worktree once they carry `scripts/hooks`. Step 8 and the README make it the owner's one-time step per clone, and the checkpoint's Q3 approved running fill, export and the commit, not installing the hook. Open question: confirm with `python3 scripts/drawings.py check` on the staged backfill (no install needed), or ask the owner whether the agent may install it.
+3. **[Approach] Minor: renamed SVGs escape the check.** Step 6 selects staged SVGs with `git diff --cached --name-only --diff-filter=ACM`. `git diff` detects renames by default, so a `git mv a.svg b.svg` shows as `R` and is not listed (checked with git 2.43 in a scratch repo: ACM output empty, `--name-status` shows `R100`). Include `R` or pass `--no-renames`, and add a rename case to the check tests.
+4. **[Approach] Minor: where an inserted block declares its namespaces.** Step 3 inserts a whole block when `<metadata>` or `<cc:Work>` is absent, "declaring missing `dc`/`cc`/`rdf` namespaces". If they are added to the `<svg>` start tag, bytes outside `<metadata>` change: the post-write check would abort, and the fingerprint would change. Say they are declared on the inserted `<metadata>` element (or `rdf:RDF`), and let the post-write check be "fingerprint before equals fingerprint after", so fill and the fingerprint share one definition of "outside metadata". None of the 16 SVGs is affected (checked: each has one `<metadata>`, one `<cc:Work>`, and declares `dc` in its opening tag); it applies to the in-progress drawings without metadata and to new ones.
+5. **[Approach] Nit: the titles-file rules on a subset or a re-run.** "Keys that match no SVG are errors": against all SVGs in the repo, or only the files being filled? An entry for a drawing whose title is already set is ignored silently or reported? And step 10 checks "an entry for each of the 16 SVGs": if another drawing reaches the branch first, the backfill should cover every `*.svg` present then.
+6. **[Approach] Nit: the `author.toml` refusal must run with no SVG staged.** Step 6 lists it under "For each staged SVG". It is a single path test on the staged list, independent of SVGs; add a test where only `author.toml` is staged.
+
+### Summary
+
+The revision carries out every owner answer from the plan checkpoint and resolves all eight previous findings. What remains is a trail gap (the issue still states the old title decision) and small precision points in the check and fill rules that the implementer can fold in. Ready for implementation once the issue's Decided section is brought up to date.
+
+### Recommended Actions
+
+- [ ] Update issue #4's Decided section with the plan-checkpoint answers (titles via `fill --titles`, hook exports then stops, agent runs the backfill).
+- [ ] Ask the owner whether the agent may install the hook in the clone, or verify the backfill with `drawings.py check` without installing.
+- [ ] Include renamed SVGs in the staged list (`R` or `--no-renames`), with a test.
+- [ ] Declare missing namespaces on the inserted `<metadata>` element; make fill's post-write check a fingerprint comparison.
+- [ ] Define "matches no SVG" for titles-file keys and the handling of entries for already-titled drawings; backfill every `*.svg` present.
+- [ ] Run the `author.toml` refusal independently of staged SVGs, with a test.
