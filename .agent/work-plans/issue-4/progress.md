@@ -553,3 +553,24 @@ Specialists: a fresh Claude adversarial subagent on 02bcac5..625ce30 with the fu
 - [ ] (suggestion) The hook now blocks on a PNG that only it wrote. Commit, the hook exports `a.png` and stops; instead of staging it, edit and restage the SVG and commit again: the hook says the PNG "has changes that are not staged" and asks for `git restore` or a move. Before, it re-exported. This follows the owner's "stop with a message" literally; whether a PNG carrying some fingerprint of its drawing (an earlier export) may be overwritten is an owner call. Reproduced by the adversarial reviewer in a scratch repo — `scripts/drawings.py:962`
 - [ ] (suggestion) A drawing declaring a multi-byte encoding (`shift_jis`, `utf-7`) makes check and fill stop with a ValueError traceback ("multi-byte encodings are not supported"); `read_fields` catches ParseError and LookupError only. Not a regression; nothing is written. Reproduced — `scripts/drawings.py:255`
 - [ ] (suggestion) README says a drawing's date is "the year the SVG was first committed". Without --follow (beea554) a renamed drawing gets the year of the rename; the docstring says so, the README does not. Found by Codex — `README.md:82`
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-08 13:09 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Dispatch**: resumed (agent a42f84cd009b4d283, resume 2 of 3)
+**Reviews-read**: none
+
+**PR**: #5 at `bb44eab`
+**Sources**: 1 (Local Review @ `625ce30`, covers bb44eab via bookkeeping); no GitHub reviews or conversation comments
+**Cross-source confirmations**: 0
+**CI**: none
+
+No GitHub reviews, conversation comments or CI checks on the pushed head 625ce30 (the repo has no CI, by the owner's decision). The only live source is the PR-mode Local Review at 625ce30: approved, 0 must-fix, 3 suggestions. All three were checked against the code at head and are valid; none is must-fix. The three suggestions of the review at 4035cee (Integrated Review d38a69b) were fixed in 1c0b619..da659f9 and that review confirmed the fixes. The owner-directed host commits beea554 (date lookup without --follow) and c2aa1c8 (KG Fairbarn credit) were reviewed there too. The entries at 4035cee, 6fa2c71 and 98dee72 are stale and were ruled on earlier, so they are not listed again here.
+
+### Findings
+- [ ] (suggestion, owner call, Local Review @ `625ce30` covers bb44eab via bookkeeping) The hook now stops on a PNG that only it wrote. `unstaged_pngs` puts a PNG in `unstaged` when it differs from the index and does not carry the fingerprint of the *staged* drawing. So a PNG exported from an earlier version of the same drawing blocks the next commit with "changes that are not staged … git restore". Before, the hook re-exported. This follows the owner's "stop with a message" literally. The owner decides whether a PNG that carries a fingerprint of an earlier export may be overwritten — `scripts/drawings.py:962`, `:875-894`
+- [ ] (suggestion, Local Review @ `625ce30` covers bb44eab via bookkeeping) A drawing that declares a multi-byte encoding (`shift_jis`, `utf-7`) makes check and fill stop with a ValueError traceback ("multi-byte encodings are not supported"). `read_fields` catches only ParseError and LookupError. This is not a regression and nothing is written. Catch ValueError there and in fill's parses, and report it as a DrawingsError — `scripts/drawings.py:255`
+- [ ] (suggestion, Local Review @ `625ce30` covers bb44eab via bookkeeping) The README says a drawing's date is "the year the SVG was first committed". Since beea554 dropped --follow, a renamed drawing gets the year of the rename. The docstring says so; the README does not — `README.md:82`
+
+### False positives
