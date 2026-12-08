@@ -726,3 +726,19 @@ The one open suggestion is valid: re-read `scripts/drawings.py:115`, where `stag
 **Decision**: address
 
 Owner's answer at the findings checkpoint (Integrated Review 71ace9f, one open suggestion): "Fix it, then merge" for staged_paths decoding staged file names strictly (scripts/drawings.py:115). Fix with os.fsdecode and a test; repo_root and main_clone_root (:86, :91) decode the checkout path the same way and are fixed alongside.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-08 13:38 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Dispatch**: resumed (agent a08d529b236a998cf, resume 2 of 3)
+
+**PR**: #5 at `b0ff5d0`
+**Addressed**: Integrated Review at `b59acc4` (2026-12-08 13:32 -05:00)
+**Commits**: b0ff5d0
+
+### Actions
+- [x] Non-UTF-8 names: `staged_paths` now uses os.fsdecode, and `repo_root` / `main_clone_root` read git's path line through a new `_git_path` (os.fsdecode, trailing newline only). Sweep of every other decode of git output, tool output or file names: `first_commit_year` decodes ASCII with replacement (years only); the Inkscape `--version` probe reads with errors="replace"; `main` sets stdout to errors="backslashreplace", so fill's "complete, unchanged" line no longer fails on a name that is not UTF-8 (stderr already escapes). The remaining decodes already use replace or latin-1 and cannot raise. Tests that fail on the old code: test_staged_file_name_not_utf8_does_not_block (a staged `\xff.txt` beside a normal drawing commit), test_staged_drawing_name_not_utf8_is_reported, test_checkout_path_not_utf8, test_fill_prints_a_name_that_is_not_utf8 — `scripts/drawings.py:115`, `:86`, `:91` (b0ff5d0)
+
+### Checks
+- `python3 -m unittest discover -s tests`: "Ran 122 tests in 6.428s" / "OK" (no skips).
