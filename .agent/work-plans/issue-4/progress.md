@@ -73,3 +73,11 @@ Owner's answers to the four items the Issue Review marked as blocking planning:
 Parked with the issue's leaning, shown to the owner in the same dialog with no objection: the hook stops with instructions when the author file is missing (no interactive prompt yet); existing PNGs are kept as exported; no contributor field yet; the README © line changes later.
 
 Consequence for the plan: with no CI, nothing checks a commit made without the hook installed; the Issue Review's non-shallow-checkout note for CI no longer applies.
+
+## Plan Authored
+**Status**: complete
+**When**: 2026-12-08 10:08 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Plan**: `.agent/work-plans/issue-4/plan.md` at `1d79f6d`
+
+One stdlib Python script (fill, export, check) plus a versioned plain git pre-commit hook. The PNG carries a tEXt fingerprint of the SVG minus its metadata, so backfill does not force re-exports. An old unfingerprinted PNG passes only while its SVG's drawing is unchanged from HEAD. Four open questions for the owner (Q1-Q4).
