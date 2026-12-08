@@ -54,3 +54,22 @@ issue: 4
 - [ ] Open items that do not block planning and can be parked: **Missing author file** prompt (start with stop-with-instructions), **Existing PNGs** (default keep), **Contributor field**, **README (c) line**.
 - [ ] Resolve the non-blocking items with the lean stated in the issue unless the owner objects, so planning can start once the four blockers are answered.
 - [ ] Note that the metadata date rule (year of first commit) depends on full git history; the CI check needs a non-shallow checkout.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 10:06 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: issue-actions
+**Decision**: proceed
+
+Owner's answers to the four items the Issue Review marked as blocking planning:
+
+- Q1 Where it runs: "Pre-commit only" (no CI workflow).
+- Q2 PNG freshness: "Fingerprint" (SVG fingerprint written into the PNG's metadata at export).
+- Q3 DPI: "300 DPI everywhere".
+- Q4 Backfill: "Script inserts it" (the fill script adds the metadata block to all 16 existing SVGs; the owner types the titles in Inkscape).
+
+Parked with the issue's leaning, shown to the owner in the same dialog with no objection: the hook stops with instructions when the author file is missing (no interactive prompt yet); existing PNGs are kept as exported; no contributor field yet; the README © line changes later.
+
+Consequence for the plan: with no CI, nothing checks a commit made without the hook installed; the Issue Review's non-shallow-checkout note for CI no longer applies.
