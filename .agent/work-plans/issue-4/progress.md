@@ -603,3 +603,24 @@ Owner's answers at the findings checkpoint (Integrated Review 6110142, three ope
 
 ### Checks
 - `python3 -m unittest discover -s tests`: "Ran 114 tests in 5.281s" / "OK" (no skips; real headless Inkscape export tests included).
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-08 13:22 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+**Dispatch**: resumed (agent a3d31a4defbe827e9, resume 2 of 3)
+
+**PR**: #5 at `af2e74b`
+**Depth**: Deep (reason: whole-PR diff, 29 files, over 14,000 lines changed; fix-round re-review classified on the whole diff)
+**Must-fix**: 0 | **Suggestions**: 2
+
+Re-review of 58bc789..af2e74b (S1-S3 of the review at 625ce30, with the owner's S1 rule "Yes, overwrite own"). S2 (multi-byte encodings report a message: ValueError caught in read_fields, _blank_node and fill_bytes, fill names the drawing) and S3 (README date wording matches the code) are fixed. S1 is implemented as: overwrite an unstaged or untracked regular-file PNG holding a well-formed fingerprint, unless that fingerprint is the current (index or working-tree) fingerprint of another tracked drawing. It covers the owner's common case: the hook exports a PNG, the user edits and restages the drawing and commits again, and the PNG is replaced. A PNG with no fingerprint, a malformed one, another drawing's current one, a symlink or an unreadable file is still refused, with a reason. The rule is broader than the owner's words, because a fingerprint cannot name its drawing: see the first finding. The README discloses this.
+
+Checks: `python3 -m unittest discover -s tests` ran 114 tests OK. `drawings.py check *.svg` exits 0. flake8 E/W/F shows only test-file E501/E741 (no project linter config; not listed). No GitHub reviews, comments or CI checks on af2e74b.
+
+Specialists: a fresh Claude adversarial subagent on bb44eab..af2e74b with the full files; Gemini on the full PR diff (complete); Codex on the code diff since b14927a (complete). Dropped as already ruled on, owner-decided or exotic: Codex's edit-during-render race and hard links, PNG CRC validation, worktree-scoped hooksPath, `r:resource` under a second prefix, the probe attribute name, the plan's --follow (dropped by the owner, beea554); Gemini's quoted `]` in a DTD, non-standard prefixes, the non-atomic PNG write, titles-key normalisation, duplicate check arguments, shallow clones. The quadratic fingerprinting in other_drawings_fingerprints (adversarial and Gemini) costs about a second at this repo's 16 drawings; not listed.
+
+### Findings
+- [ ] (suggestion, owner call) The S1 rule replaces any unstaged PNG with a well-formed fingerprint that no other tracked drawing has now. It cannot tell its own export from (a) a hand edit made in a tool that keeps PNG text chunks after the drawing changed, or (b) a copy of another drawing's older export, or of an untracked drawing's. Both would be lost, announced only after the export (and not at all if a later export in the same run fails). Both are unlikely here. A tighter option: record the bytes hash of each PNG the hook and export write under `.git`, and replace only a PNG whose bytes match that record. Found by the adversarial reviewer; Codex concurs — `scripts/drawings.py:906-949`, `:1043`
+- [ ] (suggestion) A tracked drawing other than the one being committed, if malformed with invalid UTF-8 in an unclosed tag name, makes the hook stop with a UnicodeDecodeError traceback while it looks for other drawings' fingerprints. `scan` decodes tag names for its error messages and other_drawings_fingerprints catches only DrawingsError. New call path in this round; needs an unstaged fingerprinted PNG to reach it. Reproduced: `fingerprint(b'<svg><\xff>')` raises UnicodeDecodeError — `scripts/drawings.py:900`
