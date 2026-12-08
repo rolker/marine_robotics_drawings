@@ -979,6 +979,22 @@ class CheckTest(TempRepoCase):
         self.assertEqual(code, 1)
         self.assertIn("must be " + LICENSE, err)
 
+    def test_padded_licence_url_fails(self):
+        for padded in (" %s " % LICENSE, "\n   %s" % LICENSE):
+            with self.subTest(padded=padded):
+                svg = make_svg(without_field("license")
+                               + '\n        <cc:license rdf:resource="%s" />' % padded)
+                self.stage("a.svg", svg)
+                self.stage("a.png", self.fresh_png(svg))
+                code, _, err = self.check()
+                self.assertEqual(code, 1)
+                self.assertIn("must be " + LICENSE, err)
+
+    def test_blank_licence_url_is_empty(self):
+        svg = make_svg(without_field("license") + '\n        <cc:license rdf:resource="  " />')
+        self.assertEqual(drawings.read_fields(svg)["license"], "")
+        self.assertEqual(drawings.metadata_problems(svg), ["missing or empty: licence"])
+
     def test_missing_png_fails(self):
         self.stage("a.svg", make_svg(COMPLETE))
         code, _, err = self.check()

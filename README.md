@@ -37,10 +37,10 @@ On each commit it looks only at the staged SVGs, as staged:
 
 1. A staged `author.toml` stops the commit, even with no SVG staged.
 2. A staged SVG with an empty title, creator, rights, date or licence, or a
-   licence other than `https://creativecommons.org/licenses/by-sa/4.0/`, stops
-   the commit with instructions. Nothing is exported. The hook never fills
-   metadata itself; run `fill` (below) or set the fields in Inkscape
-   (File > Document Properties > Metadata).
+   licence other than exactly `https://creativecommons.org/licenses/by-sa/4.0/`
+   (no surrounding spaces), stops the commit with instructions. Nothing is
+   exported. The hook never fills metadata itself; run `fill` (below) or set
+   the fields in Inkscape (File > Document Properties > Metadata).
 3. If a staged SVG's PNG is missing or out of date, the hook exports it with
    headless Inkscape (page area, 300 DPI), then stops the commit and lists the
    PNGs to `git add`. Look at them, stage them and commit again. The hook never

@@ -808,5 +808,5 @@ Triage of the PR-mode Local Review at `db9affd` (approved, 0 must-fix, 0 suggest
 - [x] (suggestion) install_hooks.sh sets core.hooksPath without looking for existing hooks in .git/hooks; they stop running silently (none in this clone) — `scripts/install_hooks.sh:40`
 - [x] (suggestion) README says to stage a hand-edited PNG to protect it, but a staged PNG is skipped by the overwrite guard and the export overwrites the working copy (the index still holds the edit) — `scripts/drawings.py:943`
 - [x] (suggestion) export writes the PNG in place, not by temp file and rename; a failed write leaves a truncated PNG — `scripts/drawings.py:836`
-- [ ] (suggestion) The licence check strips rdf:resource, so " https://creativecommons.org/licenses/by-sa/4.0/ " with spaces passes — `scripts/drawings.py:286`
+- [x] (suggestion) The licence check strips rdf:resource, so " https://creativecommons.org/licenses/by-sa/4.0/ " with spaces passes — `scripts/drawings.py:286`
 - [ ] (suggestion) Hidden tracing-photo layers removed from three drawings by an agent commit (b14927a), not in the plan; confirm the owner wants this drawing change — `mobile_lab.svg:68`

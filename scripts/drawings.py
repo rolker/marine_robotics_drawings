@@ -297,7 +297,10 @@ def read_fields(data):
             values[field] = " ".join("".join(el.itertext()).split())
     lic = work.find("{%s}license" % CC)
     if lic is not None:
-        values["license"] = (lic.get("{%s}resource" % RDF) or "").strip()
+        # Not stripped: the URL must match exactly, so a padded one fails.
+        # Only a blank one reads as empty.
+        resource = lic.get("{%s}resource" % RDF) or ""
+        values["license"] = resource if resource.strip() else ""
     return values
 
 
@@ -311,7 +314,7 @@ def metadata_problems(data):
     if empty:
         problems.append("missing or empty: " + ", ".join(empty))
     if values["license"] and values["license"] != LICENSE_URL:
-        problems.append("licence is %s, must be %s" % (values["license"], LICENSE_URL))
+        problems.append("licence is %r, must be %s" % (values["license"], LICENSE_URL))
     return problems
 
 
