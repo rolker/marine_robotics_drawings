@@ -283,6 +283,37 @@ class FillTest(TempRepoCase):
         self.assertIn(b"xmlns:dc", meta_tag)
         self.assertEqual(drawings.fingerprint(new), drawings.fingerprint(original))
 
+    def test_bare_self_closing_metadata_gains_namespaces(self):
+        # The namespace declarations and the expansion of <metadata/> are two
+        # edits at the same offset; their order decides whether this works.
+        for form in ("<metadata/>", "<metadata />"):
+            with self.subTest(form=form):
+                original = make_svg(ns=False, metadata_text="  %s\n" % form)
+                self.repo.write("a.svg", original)
+                code, _, err = self.fill(titles=self.titles({"a.svg": "A boat"}))
+                self.assertEqual(code, 0, err)
+                new = self.repo.read("a.svg")
+                self.assert_complete(new)
+                self.assertIn(b'<metadata xmlns:dc="http://purl.org/dc/elements/1.1/" '
+                              b'xmlns:cc="http://creativecommons.org/ns#" '
+                              b'xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">',
+                              new)
+                self.assertEqual(drawings.fingerprint(new), drawings.fingerprint(original))
+
+    def test_whitespace_only_field_replaced_byte_exact(self):
+        for field, expected in (("title", b"<dc:title>A boat</dc:title>"),
+                                ("date", ("<dc:date>%s</dc:date>" % THIS_YEAR).encode())):
+            with self.subTest(field=field):
+                original = make_svg(without_field(field, "whitespace"))
+                self.repo.write("a.svg", original)
+                code, _, err = self.fill(titles=self.titles({"a.svg": "A boat"}))
+                self.assertEqual(code, 0, err)
+                new = self.repo.read("a.svg")
+                self.assertIn(expected, new)
+                self.assertEqual(len(new) - len(original),
+                                 len(expected) - len(EMPTY_FORMS["whitespace"].format(
+                                     q=FIELD_QNAMES[field]).encode()))
+
     def test_metadata_without_work(self):
         original = make_svg(metadata_text='  <metadata\n     id="metadata5">\n  </metadata>\n')
         self.repo.write("a.svg", original)
