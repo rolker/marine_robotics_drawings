@@ -897,3 +897,13 @@ The re-review at `25b5304` checked each fix, with scratch-repo reproductions for
 ### Findings
 
 ### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 14:12 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: merge
+**Decision**: merge
+
+Owner's answer at the merge checkpoint (Integrated Review 16722ec, no open findings; cold read ae29c20 done and its findings fixed; final PR-mode review b9df17a approved): "merge, but not squash". merge_pr.sh merges with gh's --merge strategy (a merge commit), which matches.
