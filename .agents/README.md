@@ -54,7 +54,7 @@ The two export tests run headless Inkscape 1.x on temporary files and are
 skipped when it is not installed. The workspace settings still say
 `test=none`; that setting lives in the workspace repository, not here.
 
-- `python3 scripts/drawings.py fill --titles <file> [svg...]` writes empty
+- `python3 scripts/drawings.py fill --titles TITLES.toml [svg...]` writes empty
   metadata fields only, inside `<metadata>`, and verifies that nothing
   outside it changed. Titles come from the owner's titles file; never invent
   one.

@@ -689,7 +689,7 @@ INKSCAPE_HELP = """\
 {problem}
 Exporting PNGs needs Inkscape 1.x on PATH (its command line runs headless,
 no window). Install Inkscape 1.x, or run
-  python3 scripts/drawings.py export <name>.svg
+  python3 scripts/drawings.py export NAME.svg
 on a machine that has it, and stage the PNGs it writes."""
 
 
@@ -821,7 +821,7 @@ def check(files=(), export_stale=False, cwd="."):
             print("  " + p, file=sys.stderr)
         if metadata_failed:
             print("Fix the metadata with\n"
-                  "  python3 scripts/drawings.py fill --titles <titles.toml> %s\n"
+                  "  python3 scripts/drawings.py fill --titles TITLES.toml %s\n"
                   "(creator and rights come from %s; see README.md), or set the\n"
                   "fields in Inkscape (File > Document Properties > Metadata).\n"
                   "fill never overwrites a field, so a wrong licence must be\n"

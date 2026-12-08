@@ -804,7 +804,10 @@ class CheckTest(TempRepoCase):
         self.stage("my boat.svg", make_svg(EMPTY))
         code, _, err = self.check()
         self.assertEqual(code, 1)
-        self.assertIn("fill --titles <titles.toml> 'my boat.svg'", err)
+        self.assertIn("fill --titles TITLES.toml 'my boat.svg'", err)
+        # A pasted hint must not hold shell redirections such as <titles.toml>.
+        hint = [l for l in err.splitlines() if "drawings.py fill" in l][0]
+        self.assertNotRegex(hint, "[<>]")
 
     def test_shell_args(self):
         words = ["a b.svg", "-x.svg", "it's.svg", "plain.svg"]
@@ -899,6 +902,7 @@ class HookTest(TempRepoCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Inkscape was not found", result.stderr)
         self.assertIn("Install Inkscape 1.x", result.stderr)
+        self.assertIn("drawings.py export NAME.svg", result.stderr)
         self.assertFalse((self.repo.path / "a.png").exists())
 
     def test_old_inkscape_fails_with_instructions(self):
