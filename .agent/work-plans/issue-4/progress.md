@@ -341,3 +341,27 @@ All five round-1 findings were addressed, in 2645257..adc0913. Checks: flake8 E/
 - [x] (suggestion) The "kept" rule accepts any unfingerprinted staged PNG while the drawing is unchanged from HEAD, even a PNG that is newly added or changed. png_chunks accepts a PNG with no IEND. Require the staged PNG to equal HEAD's for "kept", and require IEND. Found by Gemini — `scripts/drawings.py:760-780`, `:634`
 - [x] (suggestion) Test gaps. Whitespace-only fill is not asserted byte-exact: the mutant `close = node.open_end` passes. Nothing covers a self-closing `<metadata/>` that needs namespace declarations, the `_apply` ordering case (the mutant that sorts by start only passes). Found by mutation testing — `tests/test_drawings.py:117`, `:293`
 - [ ] (suggestion) The public README's bulk `fill` (no file names) also covers `annotated_drix_image.svg`. A titles file that holds its title, as the owner's does with all 16, would stamp it with the owner's creator, rights and CC BY-SA. Note the exception beside the command. Found by Codex — `README.md:101`
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-08 11:58 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Dispatch**: resumed (agent a5277e33946db04db, resume 1 of 3)
+
+**Branch**: feature/issue-4 at `4975dc1`
+**Addressed**: Local Review (Pre-Push) at `98dee72` (2026-12-08 11:53 -05:00)
+**Commits**: `ef07af9`, `407b224`, `5572d57`, `3a3856a`, `100c667`, `4975dc1`
+
+### Actions
+- [x] (must-fix) Installer tolerates only exit 1 (key unset) from `git config --show-scope --get core.hooksPath`; any other status (129 on git before 2.26, an unreadable config) stops with a message before any write. Test with a fake git that exits 129 shows `core.hooksPath` stays `elsewhere`; it fails against the previous script — `scripts/install_hooks.sh:8-16`
+- [x] (must-fix) Suggested commands use placeholders without angle brackets: `fill --titles TITLES.toml FILE`, `export NAME.svg`; the agent guide's fill line matches. Test asserts the fill hint has no `<` or `>` — `scripts/drawings.py` (check hint, INKSCAPE_HELP), `.agents/README.md:57`
+- [x] (suggestion) fill parses its result before any other check and stops with a DrawingsError ("would not be well-formed XML") instead of a ParseError traceback (e.g. `rdf:resource` under a second RDF prefix). A field holding only a comment, PI or CDATA is refused instead of emptied. Titles and author values with characters XML cannot store are refused up front. README notes the markup case. 4 tests (one with 4 subtests) — `scripts/drawings.py` (`_set_content`, `fill_bytes`, `load_titles`, `load_author`)
+- [x] (suggestion) export passes Inkscape an absolute SVG path, so `-x.svg` is not read as an option; the git add hint is `git --literal-pathspecs add -- NAME`. Tests: Inkscape receives an absolute path for `./-x.svg`; the hint for `a[1].svg`, run as printed, stages exactly `a[1].png` (not `a1.png`) — `scripts/drawings.py` (`export_png`, `check`)
+- [x] (suggestion) "kept" now also requires the staged PNG to equal HEAD's; png_chunks refuses a PNG with no IEND, and png_get_text reads every chunk. README paragraph updated. 4 tests (changed and new unfingerprinted PNG, check on a PNG without IEND, png_get_text on a truncated PNG) — `scripts/drawings.py` (`png_state`, `png_chunks`, `png_get_text`)
+- [x] (suggestion) Test gaps closed: byte-exact whitespace-only fill (title, date) and a bare `<metadata/>` / `<metadata />` needing namespace declarations. Both named mutants applied by hand and each now fails 2 tests — `tests/test_drawings.py`
+- [ ] (suggestion) Bulk `fill` covering `annotated_drix_image.svg` — not acted on: the owner is deciding this (coordinator instruction); box left open — `README.md:101`
+
+### Checks
+- `python3 -m unittest discover -s tests`: `Ran 91 tests in 3.380s` / `OK` (no skips; headless Inkscape export tests ran)
+- `python3 scripts/drawings.py check` on the 15 filled drawings: exit 0
+- No drawing SVG or PNG, author.toml or titles file touched; annotated_drix_image.svg untouched.
