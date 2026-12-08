@@ -644,3 +644,15 @@ No GitHub reviews, conversation comments or CI checks on the pushed head af2e74b
 - [ ] (suggestion, Local Review @ `af2e74b` covers a5ddbb0 via bookkeeping) `other_drawings_fingerprints` catches only DrawingsError. `fingerprint` → `scan` decodes tag names for its messages, so another tracked drawing with invalid UTF-8 in an unclosed tag name stops the hook with a UnicodeDecodeError traceback. Reproduced at head: `fingerprint(b'<svg><\\xff>')` raises UnicodeDecodeError. This call path is new this round and is reached only with an unstaged fingerprinted PNG. Decode with errors="replace" in `scan`'s messages, or catch UnicodeDecodeError there — `scripts/drawings.py:900`, `:205`, `:230`
 
 ### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 13:24 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: findings
+**Decision**: address
+
+Owner's answers at the findings checkpoint (Integrated Review a3df0ab, two open suggestions):
+- S1 (dialog F8), "Keep current rule": the broader overwrite rule (any unstaged PNG with a well-formed fingerprint not matching another tracked drawing) is accepted as built, with the README's hand-edit caveat. No tighter byte-record rule. The fix pass closes this box as decided by the owner, with no code change.
+- S2 (dialog F9), "Fix it, then merge": the UnicodeDecodeError traceback in other_drawings_fingerprints / scan is fixed, with a test.
