@@ -148,3 +148,11 @@ Owner's answers at the plan checkpoint (Plan Review verdict needs-work, at plan 
 - Q4, plan details, all approved: (a) a plain git hook installed by a script, not the pre-commit framework; (b) edit the agent guide .agents/README.md to describe the new scripts; (c) fold in the review's minor findings F3 (self-closing and whitespace-only elements count as empty), F5 (licence must be exactly the CC BY-SA 4.0 URL), F6 (no year in the shared rights wording; the year comes from the per-file date), F7 (test import and temporary-repo identity), F8 (clearer PNG rule, PNGs read from the index).
 
 Review F4 (the workspace's test=none setting for this project) is outside this repo; the host raises it with the owner separately.
+
+## Plan Authored
+**Status**: complete
+**When**: 2026-12-08 11:30 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Plan**: `.agent/work-plans/issue-4/plan.md` at `d426dbc`
+
+Revision after the Plan Review and owner checkpoint. Fill takes titles from a TOML file (`--titles`), never invents one. The pre-commit hook checks metadata first, then exports stale PNGs headlessly and stops the commit listing them (never stages; fails with instructions without Inkscape). Backfill is a separate agent commit that needs the owner's author.toml and titles file, and exports satellite.png. Folds in F3, F5, F6, F7, F8; F4 is outside this repo.
