@@ -20,6 +20,7 @@ Python 3.11+ standard library only.
 """
 
 import argparse
+import collections
 import datetime
 import hashlib
 import os
@@ -282,12 +283,16 @@ def _indent(data, node):
     return prefix if prefix.strip(b" \t") == b"" else b""
 
 
+def _agent_xml(value, indent):
+    return (b"<cc:Agent>\n" + indent + b"  <dc:title>" + value + b"</dc:title>\n"
+            + indent + b"</cc:Agent>")
+
+
 def _field_xml(field, value, indent):
     inner = indent + b"  "
     if field in ("creator", "rights"):
         q = QNAMES[field]
-        return (b"<" + q + b">\n" + inner + b"<cc:Agent>\n" + inner + b"  <dc:title>"
-                + value + b"</dc:title>\n" + inner + b"</cc:Agent>\n" + indent
+        return (b"<" + q + b">\n" + inner + _agent_xml(value, inner) + b"\n" + indent
                 + b"</" + q + b">")
     if field == "license":
         return b"<cc:license\n" + indent + b'   rdf:resource="' + value + b'" />'
@@ -325,6 +330,69 @@ def _insert_children(data, node, children):
                 b">" + body + b"\n" + indent + b"</" + node.qname + b">")
     pos = node.children[-1].end if node.children else node.open_end
     return (pos, pos, body)
+
+
+def _set_content(data, node, content):
+    """One edit making content the whole content of node. The start tag and
+    its attributes are kept; a self-closing node gains an end tag. A node
+    with child elements is refused rather than emptied."""
+    if node.children:
+        raise DrawingsError("<%s> has child elements but no text; fill it by hand"
+                            % node.qname.decode())
+    if node.self_closing:
+        cut = data.rfind(b"/", node.start, node.open_end)
+        while data[cut - 1:cut] in (b" ", b"\t", b"\r", b"\n"):
+            cut -= 1
+        return (cut, node.open_end, b">" + content + b"</" + node.qname + b">")
+    close = data.rfind(b"</", node.open_end, node.end)
+    return (node.open_end, close, content)
+
+
+_RESOURCE = re.compile(rb"""(\srdf:resource\s*=\s*)(?:"[^"]*"|'[^']*')""")
+
+
+def _fill_existing(data, node, field, value):
+    """One edit writing value into node, an existing empty field element.
+    Its attributes and child elements are kept: the value goes into the
+    empty part (the rdf:resource attribute, the text, or the dc:title of
+    the cc:Agent)."""
+    if field == "license":
+        m = _RESOURCE.search(data, node.start, node.open_end)
+        if m:
+            return (m.start(), m.end(), m.group(1) + b'"' + value + b'"')
+        name_end = node.start + 1 + len(node.qname)
+        return (name_end, name_end, b' rdf:resource="' + value + b'"')
+    if field not in ("creator", "rights"):
+        return _set_content(data, node, value)
+    indent = _indent(data, node)
+    inner = indent + b"  "
+    if not node.children:
+        return _set_content(data, node, b"\n" + inner + _agent_xml(value, inner)
+                            + b"\n" + indent)
+    agent = next((c for c in node.children if c.qname == b"cc:Agent"), None)
+    if agent is None:
+        return _insert_children(data, node, [_agent_xml(value, inner)])
+    title = next((c for c in agent.children if c.qname == b"dc:title"), None)
+    if title is None:
+        return _insert_children(data, agent, [b"<dc:title>" + value + b"</dc:title>"])
+    return _set_content(data, title, value)
+
+
+def _metadata_elements(data):
+    """Multiset of (tag, attributes) of every element in the root's first
+    <metadata>. cc:license's rdf:resource is left out: fill writes it."""
+    root = ET.fromstring(data)
+    meta = next((c for c in root if _local(c.tag) == "metadata"), None)
+    found = collections.Counter()
+    if meta is None:
+        return found
+    license_tag = "{%s}license" % CC
+    resource = "{%s}resource" % RDF
+    for el in meta.iter():
+        attrs = {k: v for k, v in el.attrib.items()
+                 if not (el.tag == license_tag and k == resource)}
+        found[(el.tag, tuple(sorted(attrs.items())))] += 1
+    return found
 
 
 def _bindings(data, node):
@@ -365,8 +433,9 @@ def fill_bytes(data, values):
     """Return data with the given (empty) fields written into <metadata>.
 
     values maps field -> text. The result is verified: the fingerprint
-    (everything outside <metadata>) is unchanged, it parses, the filled
-    fields read back and no other field changed. Otherwise DrawingsError.
+    (everything outside <metadata>) is unchanged, it parses, no element or
+    attribute inside <metadata> is lost, the filled fields read back and no
+    other field changed. Otherwise DrawingsError.
     """
     before = read_fields(data)
     encoded = {f: escape(v, {'"': "&quot;"}).encode("utf-8") for f, v in values.items()}
@@ -403,9 +472,7 @@ def fill_bytes(data, values):
                 existing = next((c for c in work.children
                                  if c.qname == QNAMES[field]), None)
                 if existing is not None:
-                    edits.append((existing.start, existing.end,
-                                  _field_xml(field, encoded[field],
-                                             _indent(data, existing))))
+                    edits.append(_fill_existing(data, existing, field, encoded[field]))
                 else:
                     append.append(field)
             if append:
@@ -417,6 +484,11 @@ def fill_bytes(data, values):
     if fingerprint(new) != fingerprint(data):
         raise DrawingsError("internal check failed: bytes outside <metadata> "
                             "would change; nothing written")
+    lost = _metadata_elements(data) - _metadata_elements(new)
+    if lost:
+        raise DrawingsError("internal check failed: fill would drop %s from "
+                            "<metadata>; nothing written"
+                            % ", ".join(sorted(_local(tag) for tag, _ in lost)))
     after = read_fields(new)
     for field in FIELDS:
         expected = " ".join(values[field].split()) if field in values else before[field]

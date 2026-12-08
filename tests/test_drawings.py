@@ -334,6 +334,69 @@ class FillTest(TempRepoCase):
         self.assertEqual(drawings.read_fields(new)["license"], "https://example.invalid/other")
         self.assertTrue(drawings.metadata_problems(new))
 
+    def fill_one(self, field, empty_xml):
+        """Fill a drawing whose only empty field is field, given as empty_xml."""
+        children = "\n        ".join(
+            empty_xml if f == field else FIELD_XML[f] for f in drawings.FIELDS)
+        original = make_svg(children)
+        self.repo.write("a.svg", original)
+        code, _, err = self.fill(titles=self.titles({"a.svg": "A boat"}))
+        self.assertEqual(code, 0, err)
+        new = self.repo.read("a.svg")
+        self.assert_complete(new)
+        self.assertEqual(drawings.fingerprint(new), drawings.fingerprint(original))
+        return new
+
+    def test_empty_agent_title_filled_in_place(self):
+        new = self.fill_one("creator", '<dc:creator id="c1"><cc:Agent rdf:about="urn:x">'
+                                       '<dc:title></dc:title></cc:Agent></dc:creator>')
+        self.assertIn(b'<dc:creator id="c1"><cc:Agent rdf:about="urn:x">'
+                      b'<dc:title>Ann Author</dc:title></cc:Agent></dc:creator>', new)
+
+    def test_empty_agent_gains_title(self):
+        new = self.fill_one("rights", '<dc:rights><cc:Agent rdf:about="urn:x" /></dc:rights>')
+        self.assertIn(b'<cc:Agent rdf:about="urn:x">', new)
+        self.assertEqual(new.count(b"<cc:Agent"), 2)  # creator's and rights' only
+
+    def test_self_closing_creator_keeps_attributes(self):
+        new = self.fill_one("creator", '<dc:creator id="c1" />')
+        self.assertIn(b'<dc:creator id="c1">', new)
+
+    def test_creator_other_children_kept(self):
+        new = self.fill_one("creator", "<dc:creator><rdf:Bag /></dc:creator>")
+        self.assertIn(b"<rdf:Bag />", new)
+
+    def test_empty_title_keeps_attributes(self):
+        new = self.fill_one("title", '<dc:title xml:lang="en"></dc:title>')
+        self.assertIn(b'<dc:title xml:lang="en">A boat</dc:title>', new)
+
+    def test_empty_licence_keeps_other_attributes(self):
+        new = self.fill_one("license", '<cc:license id="l1" rdf:resource="" />')
+        self.assertIn(('<cc:license id="l1" rdf:resource="%s" />' % LICENSE).encode(), new)
+
+    def test_title_with_child_elements_refused(self):
+        children = without_field("title") + "\n        <dc:title><rdf:Alt /></dc:title>"
+        original = make_svg(children)
+        self.repo.write("a.svg", original)
+        code, _, err = self.fill(titles=self.titles({"a.svg": "A boat"}))
+        self.assertEqual(code, "error")
+        self.assertIn("child elements", err)
+        self.assertEqual(self.repo.read("a.svg"), original)
+
+    def test_guard_refuses_dropped_metadata_element(self):
+        def wholesale(data, node, field, value):
+            return (node.start, node.end,
+                    drawings._field_xml(field, value, drawings._indent(data, node)))
+        original = make_svg(without_field("creator") + '\n        <dc:creator>'
+                            '<cc:Agent rdf:about="urn:x" /></dc:creator>')
+        saved = drawings._fill_existing
+        drawings._fill_existing = wholesale
+        try:
+            with self.assertRaisesRegex(drawings.DrawingsError, "would drop Agent"):
+                drawings.fill_bytes(original, {"creator": "Ann Author"})
+        finally:
+            drawings._fill_existing = saved
+
     def test_title_from_titles_file_is_escaped(self):
         self.repo.write("a.svg", make_svg())
         code, _, err = self.fill(titles=self.titles({"a.svg": "Boat & <buoy>"}))
