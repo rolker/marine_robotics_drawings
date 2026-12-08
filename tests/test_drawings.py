@@ -14,6 +14,7 @@ import importlib.util
 import io
 import os
 import re
+import shlex
 import shutil
 import struct
 import subprocess
@@ -746,6 +747,28 @@ class CheckTest(TempRepoCase):
         self.assertEqual(self.check(["a.svg"])[0], 0)
         self.assertEqual(self.check([])[0], 0)
 
+    def test_explicit_non_svg_refused(self):
+        self.stage("a.png", make_png())
+        code, _, err = self.check(["a.png"])
+        self.assertEqual(code, "error")
+        self.assertIn("not an SVG: a.png", err)
+
+    def test_suggested_commands_quote_file_names(self):
+        self.stage("my boat.svg", make_svg(COMPLETE))
+        code, _, err = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("python3 scripts/drawings.py export 'my boat.svg'", err)
+        self.stage("my boat.svg", make_svg(EMPTY))
+        code, _, err = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("fill --titles <titles.toml> 'my boat.svg'", err)
+
+    def test_shell_args(self):
+        words = ["a b.svg", "-x.svg", "it's.svg", "plain.svg"]
+        line = drawings.shell_args(words)
+        self.assertEqual(shlex.split(line), ["a b.svg", "./-x.svg", "it's.svg", "plain.svg"])
+        self.assertTrue(line.endswith(" plain.svg"))
+
 
 # --------------------------------------------------------------------------
 # pre-commit hook
@@ -803,6 +826,14 @@ class HookTest(TempRepoCase):
         self.repo.add("a.png")
         result = self.commit(self.env)
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_git_add_hint_quotes_file_names(self):
+        self.repo.write("my boat.svg", make_svg(COMPLETE))
+        self.repo.add("my boat.svg")
+        result = self.commit(self.env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("git add 'my boat.png'", result.stderr)
+        self.assertTrue((self.repo.path / "my boat.png").is_file())
 
     def test_metadata_failure_exports_nothing(self):
         self.repo.write("a.svg", make_svg(EMPTY))

@@ -25,6 +25,7 @@ import datetime
 import hashlib
 import os
 import re
+import shlex
 import shutil
 import struct
 import subprocess
@@ -734,6 +735,12 @@ def export(files, cwd="."):
 # --------------------------------------------------------------------------
 # check
 
+def shell_args(paths):
+    """Paths as words to paste into a shell command line: quoted, and never
+    read as an option."""
+    return " ".join(shlex.quote("./" + p if p.startswith("-") else p) for p in paths)
+
+
 def png_state(root, svg_rel, svg_data):
     """(state, reason): state is 'fresh', 'kept' or 'stale'. The PNG is
     read from the index."""
@@ -770,6 +777,9 @@ def check(files=(), export_stale=False, cwd="."):
                         % (AUTHOR_FILE, AUTHOR_FILE))
     if files:
         svgs = [relative_to_root(root, Path(cwd, f)) for f in files]
+        not_svg = [rel for rel in svgs if not rel.lower().endswith(".svg")]
+        if not_svg:
+            raise DrawingsError("not an SVG: %s" % ", ".join(not_svg))
     else:
         svgs = [p for p in staged if p.lower().endswith(".svg")]
 
@@ -800,7 +810,7 @@ def check(files=(), export_stale=False, cwd="."):
                   "fields in Inkscape (File > Document Properties > Metadata).\n"
                   "fill never overwrites a field, so a wrong licence must be\n"
                   "corrected by hand. Nothing was exported."
-                  % (" ".join(metadata_failed), author_path(root)), file=sys.stderr)
+                  % (shell_args(metadata_failed), author_path(root)), file=sys.stderr)
         return 1
     if not stale:
         return 0
@@ -810,7 +820,7 @@ def check(files=(), export_stale=False, cwd="."):
         for rel, reason in stale:
             print("  " + reason, file=sys.stderr)
         print("Export them with\n  python3 scripts/drawings.py export %s"
-              % " ".join(rel for rel, _ in stale), file=sys.stderr)
+              % shell_args(rel for rel, _ in stale), file=sys.stderr)
         return 1
 
     partial = [rel for rel, _ in stale
@@ -833,7 +843,7 @@ def check(files=(), export_stale=False, cwd="."):
         export_png(root / rel, exe)
         pngs.append(rel[:-4] + ".png")
     print("Exported %d PNG(s) for the staged drawings. Look at them, stage them\n"
-          "and commit again:\n  git add %s" % (len(pngs), " ".join(pngs)),
+          "and commit again:\n  git add %s" % (len(pngs), shell_args(pngs)),
           file=sys.stderr)
     return 1
 
