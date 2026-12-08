@@ -58,8 +58,9 @@ PNG fresh. Saving the drawing in Inkscape rewrites other parts of the file
 exports the PNG again; that is intended.
 
 PNGs exported before this existed have no fingerprint. Such a PNG is accepted
-while its drawing is unchanged from the last commit (metadata aside), and is
-re-exported when the drawing changes.
+only as it was last committed, and only while its drawing is unchanged from
+the last commit (metadata aside); it is re-exported when the drawing changes.
+A new or changed PNG must carry the fingerprint.
 
 ### Author file
 

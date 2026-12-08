@@ -679,6 +679,13 @@ class PngTextTest(unittest.TestCase):
         self.assertEqual(keys.count(b"drawings-svg-sha256"), 1)
         self.assertEqual(drawings.png_get_text(data, "drawings-svg-sha256"), "two")
 
+    def test_missing_iend_raises_even_after_the_key(self):
+        data = make_png("abc")
+        truncated = data[:data.rindex(b"IEND") - 4]
+        self.assertEqual(drawings.png_get_text(data, drawings.PNG_FINGERPRINT_KEY), "abc")
+        with self.assertRaisesRegex(drawings.DrawingsError, "no IEND"):
+            drawings.png_get_text(truncated, drawings.PNG_FINGERPRINT_KEY)
+
     def test_not_a_png(self):
         with self.assertRaises(drawings.DrawingsError):
             drawings.png_get_text(b"GIF89a", "x")
@@ -771,6 +778,35 @@ class CheckTest(TempRepoCase):
         code, _, err = self.check()
         self.assertEqual(code, 1)
         self.assertIn("no fingerprint", err)
+
+    def test_changed_unfingerprinted_png_fails_with_unchanged_drawing(self):
+        self.repo.write("a.svg", make_svg(EMPTY))
+        self.repo.write("a.png", make_png())
+        self.repo.commit("a.svg", "a.png")
+        other = make_png().replace(b"Software\0test", b"Software\0edit")
+        self.stage("a.png", other)
+        self.stage("a.svg", make_svg(COMPLETE))
+        code, _, err = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("a.png has no fingerprint and is new or changed", err)
+
+    def test_new_unfingerprinted_png_fails_with_unchanged_drawing(self):
+        self.repo.write("a.svg", make_svg(EMPTY))
+        self.repo.commit("a.svg")
+        self.stage("a.png", make_png())
+        self.stage("a.svg", make_svg(COMPLETE))
+        code, _, err = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("a.png has no fingerprint and is new or changed", err)
+
+    def test_png_without_iend_fails(self):
+        svg = make_svg(COMPLETE)
+        png = self.fresh_png(svg)
+        self.stage("a.svg", svg)
+        self.stage("a.png", png[:png.rindex(b"IEND") - 4])
+        code, _, err = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("no IEND", err)
 
     def test_png_read_from_index_not_working_tree(self):
         svg = make_svg(COMPLETE, width=3)

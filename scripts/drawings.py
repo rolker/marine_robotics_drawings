@@ -665,6 +665,7 @@ def png_chunks(data):
         pos = end
         if ctype == b"IEND":
             return
+    raise DrawingsError("truncated PNG (no IEND chunk)")
 
 
 def _chunk(ctype, body):
@@ -673,13 +674,16 @@ def _chunk(ctype, body):
 
 
 def png_get_text(data, key):
+    """The first tEXt value for key, or None. Reads every chunk, so a
+    truncated PNG raises DrawingsError even when the key comes early."""
     want = key.encode("latin-1")
+    found = None
     for ctype, start, end in png_chunks(data):
-        if ctype == b"tEXt":
+        if ctype == b"tEXt" and found is None:
             k, _, v = data[start + 8:end - 4].partition(b"\0")
             if k == want:
-                return v.decode("latin-1")
-    return None
+                found = v.decode("latin-1")
+    return found
 
 
 def png_set_text(data, key, value):
@@ -779,7 +783,8 @@ def shell_args(paths):
 
 def png_state(root, svg_rel, svg_data):
     """(state, reason): state is 'fresh', 'kept' or 'stale'. The PNG is
-    read from the index."""
+    read from the index. 'kept' is an unfingerprinted PNG identical to
+    HEAD's, beside a drawing whose fingerprint matches HEAD's."""
     png_rel = svg_rel[:-4] + ".png"
     png = index_blob(root, png_rel)
     if png is None:
@@ -793,6 +798,10 @@ def png_state(root, svg_rel, svg_data):
         if stored == current:
             return "fresh", ""
         return "stale", "%s was exported from a different version of the drawing" % png_rel
+    # An unfingerprinted PNG is kept only as it was committed, beside a
+    # drawing whose shapes are unchanged since that commit.
+    if head_blob(root, png_rel) != png:
+        return "stale", "%s has no fingerprint and is new or changed" % png_rel
     head_svg = head_blob(root, svg_rel)
     if head_svg is not None:
         try:
