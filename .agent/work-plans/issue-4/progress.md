@@ -531,3 +531,25 @@ Two owner-directed changes made by the host after the fix pass b98afc3 and befor
 
 - beea554: first_commit_year no longer uses --follow; new test test_year_of_near_copy_is_its_own (fails with --follow, passes without). `python3 -m unittest discover -s tests`: "Ran 105 tests ... OK".
 - c2aa1c8: annotated_drix_image.svg rights line set as above and KG Fairbarn added as dc:contributor (metadata only; PNG unchanged; `drawings.py check` exit 0); .agents/README.md note updated.
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-08 13:09 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+**Dispatch**: resumed (agent a3d31a4defbe827e9, resume 1 of 3)
+
+**PR**: #5 at `625ce30`
+**Depth**: Deep (reason: whole-PR diff, 29 files, over 14,000 lines changed; fix-round re-review classified on the whole diff)
+**Must-fix**: 0 | **Suggestions**: 3
+
+Re-review of the fix pass 1c0b619..b98afc3 (S1-S3 of the review at 4035cee) and the owner-directed host commits beea554 (date lookup without --follow) and c2aa1c8 (KG Fairbarn credited on annotated_drix_image.svg: rights line and dc:contributor, metadata only). All three suggestions are fixed. fill now reads emptiness from the whole document, so a raw no-break space in an ISO-8859-1 drawing and a DTD entity that expands to whitespace fill as check expects. Values are written in the drawing's encoding; the adversarial reviewer checked latin-1, cp1252, koi8-r and US-ASCII with `&`, `"`, `<`, accented, Greek and CJK values. The hook no longer overwrites a PNG with unstaged changes. The date lookup uses a literal pathspec.
+
+Checks: `python3 -m unittest discover -s tests` ran 105 tests OK. `drawings.py check *.svg` exits 0. `sh -n` passes on both shell scripts. flake8 E/W/F shows only test-file E501/E741 (no project linter config; not listed). No GitHub reviews, comments or CI checks on 625ce30.
+
+Specialists: a fresh Claude adversarial subagent on 02bcac5..625ce30 with the full files; Gemini on the full PR diff (complete); Codex on the code diff since b14927a (complete). Dropped as already judged earlier, owner-decided, or exotic and safely refused: Codex's symlink swap and edit-during-render races on the PNG, `r:resource` under a second RDF prefix (refused by design since 5572d57), a drawing that already uses the probe attribute name, the stricter legacy-PNG rule (round 2); Gemini's titles-key normalisation, non-atomic PNG write, UTF-16 and quoted `]` in a DTD (clean error, no traceback), PNG-only changes (documented gap), shallow clones; the adversarial reviewer's BOM-plus-latin-1 and `utf8` alias cases (refused by the internal check, nothing written).
+
+### Findings
+- [ ] (suggestion) The hook now blocks on a PNG that only it wrote. Commit, the hook exports `a.png` and stops; instead of staging it, edit and restage the SVG and commit again: the hook says the PNG "has changes that are not staged" and asks for `git restore` or a move. Before, it re-exported. This follows the owner's "stop with a message" literally; whether a PNG carrying some fingerprint of its drawing (an earlier export) may be overwritten is an owner call. Reproduced by the adversarial reviewer in a scratch repo — `scripts/drawings.py:962`
+- [ ] (suggestion) A drawing declaring a multi-byte encoding (`shift_jis`, `utf-7`) makes check and fill stop with a ValueError traceback ("multi-byte encodings are not supported"); `read_fields` catches ParseError and LookupError only. Not a regression; nothing is written. Reproduced — `scripts/drawings.py:255`
+- [ ] (suggestion) README says a drawing's date is "the year the SVG was first committed". Without --follow (beea554) a renamed drawing gets the year of the rename; the docstring says so, the README does not. Found by Codex — `README.md:82`
