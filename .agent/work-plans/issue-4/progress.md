@@ -275,3 +275,24 @@ Host takeover of the remaining implement step (owner's go-ahead in the preceding
 - b14927a: removed the hidden "Image" layer (one embedded tracing photo each) from mobile_lab.svg, nui.svg, nui-drix-nautilus.svg. The hook exported the three PNGs at 300 DPI and stopped the commit as designed; the PNGs were inspected and staged, and the commit then passed. New sizes: mobile_lab.png 1330x1399, nui.png 1747x878, nui-drix-nautilus.png 10724x5687 (1.2 MB).
 - annotated_drix_image.svg untouched (photos by CCOM members not yet named).
 - author.toml was created by the host at the owner's explicit request, at the main clone's root; it is untracked there and ignored on this branch.
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-08 11:42 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: changes-requested
+
+**Branch**: feature/issue-4 at `60512ab`
+**Base**: origin/main
+**Depth**: Deep (reason: 2448 insertions, 10847 deletions, 28 files)
+**Must-fix**: 1 | **Suggestions**: 4
+**Round**: 1 | **Ship**: continue — round 1: 1 must-fix; first round always re-reviews after fixes
+
+Specialists: static analysis (flake8 E/W/F clean apart from Black-compatible W503; `sh -n` clean; shellcheck not installed), governance, plan drift, Claude adversarial, cross-model. Cross-model: Gemini complete; Codex failed (input 1,406,770 characters over its 1,048,576 limit, because the diff carries the deleted base64 tracing photos). Tests: `python3 -m unittest discover -s tests`, 58 tests OK. `drawings.py check *.svg` fails only on annotated_drix_image.svg (left unstamped by owner decision). The data commits match the Checkpoint decisions: f4f057a touches only `<metadata>` in 15 SVGs (every date 2022) plus a fingerprinted satellite.png; b14927a removes only the hidden "Image" groups from mobile_lab.svg, nui.svg and nui-drix-nautilus.svg and re-exports their PNGs with fingerprints. Plan drift: 15 SVGs filled rather than 16, and the photo removal was added; both were decided by the owner at the takeover Checkpoint.
+
+### Findings
+- [ ] (must-fix) The agent guide is stale after the data commits. The layout says 15 PNGs (now 16). The satellite pitfall says it has no PNG (it now has one). The embedded-raster pitfall still lists mobile_lab, nui and nui-drix-nautilus and says not to run fill on them, but their photos are gone and they are filled. It should name only annotated_drix_image.svg, and say that its metadata is deliberately empty, so the hook stops any commit that stages it — `.agents/README.md:30`, `:70`, `:83-88`
+- [ ] (suggestion) fill replaces an existing empty `dc:creator`/`dc:rights` element wholesale, which drops its attributes and children (e.g. `cc:Agent rdf:about`); the fingerprint guard does not cover metadata — `scripts/drawings.py:403-408`
+- [ ] (suggestion) The hint commands join file names without `shlex.quote`, and `check FILE` does not reject a non-`.svg` argument — `scripts/drawings.py:700`, `:726`, `:740`, `:764`
+- [ ] (suggestion) Some errors give a traceback instead of a DrawingsError message: fill on a missing or directory path, and an Inkscape timeout or OSError in export_png — `scripts/drawings.py:500`, `:637-640`
+- [ ] (suggestion) A global `core.hooksPath` makes the installer refuse, and its advice `git config --unset core.hooksPath` does not clear a global value — `scripts/install_hooks.sh:7-11`
