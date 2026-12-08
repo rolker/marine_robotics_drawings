@@ -624,3 +624,23 @@ Specialists: a fresh Claude adversarial subagent on bb44eab..af2e74b with the fu
 ### Findings
 - [ ] (suggestion, owner call) The S1 rule replaces any unstaged PNG with a well-formed fingerprint that no other tracked drawing has now. It cannot tell its own export from (a) a hand edit made in a tool that keeps PNG text chunks after the drawing changed, or (b) a copy of another drawing's older export, or of an untracked drawing's. Both would be lost, announced only after the export (and not at all if a later export in the same run fails). Both are unlikely here. A tighter option: record the bytes hash of each PNG the hook and export write under `.git`, and replace only a PNG whose bytes match that record. Found by the adversarial reviewer; Codex concurs — `scripts/drawings.py:906-949`, `:1043`
 - [ ] (suggestion) A tracked drawing other than the one being committed, if malformed with invalid UTF-8 in an unclosed tag name, makes the hook stop with a UnicodeDecodeError traceback while it looks for other drawings' fingerprints. `scan` decodes tag names for its error messages and other_drawings_fingerprints catches only DrawingsError. New call path in this round; needs an unstaged fingerprinted PNG to reach it. Reproduced: `fingerprint(b'<svg><\xff>')` raises UnicodeDecodeError — `scripts/drawings.py:900`
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-08 13:23 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Dispatch**: resumed (agent a42f84cd009b4d283, resume 3 of 3)
+**Reviews-read**: none
+
+**PR**: #5 at `a5ddbb0`
+**Sources**: 1 (Local Review @ `af2e74b`, covers a5ddbb0 via bookkeeping); no GitHub reviews or conversation comments
+**Cross-source confirmations**: 0
+**CI**: none
+
+No GitHub reviews, conversation comments or CI checks on the pushed head af2e74b (the repo has no CI, by the owner's decision). The only live source is the PR-mode Local Review at af2e74b: approved, 0 must-fix, 2 suggestions. Both were checked against the code at head and are valid; neither is must-fix. The three suggestions of the review at 625ce30 (Integrated Review 6110142) were fixed in 58bc789, 6e97d3a and 42144b6, with S1 following the owner's "Yes, overwrite own". The review confirmed the fixes. The entries at 625ce30, 4035cee, 6fa2c71 and 98dee72 are stale and were ruled on earlier, so they are not listed again here.
+
+### Findings
+- [ ] (suggestion, owner call, Local Review @ `af2e74b` covers a5ddbb0 via bookkeeping) The "overwrite own" rule in `unstaged_pngs` replaces any unstaged regular-file PNG whose well-formed fingerprint is not the current fingerprint of another tracked drawing. A fingerprint hashes content, not the drawing's name. So the rule cannot tell its own earlier export from a hand edit made in a tool that keeps PNG text chunks, or from a copy of another drawing's older export or an untracked drawing's export. Those would be overwritten, and the message comes only after the export. The README discloses this. A tighter option is to record the bytes hash of each PNG that export or the hook writes (under `.git`), and replace only a PNG that matches it. The owner decides whether the current rule is close enough to "overwrite own" — `scripts/drawings.py:906-949`, `:1043`
+- [ ] (suggestion, Local Review @ `af2e74b` covers a5ddbb0 via bookkeeping) `other_drawings_fingerprints` catches only DrawingsError. `fingerprint` → `scan` decodes tag names for its messages, so another tracked drawing with invalid UTF-8 in an unclosed tag name stops the hook with a UnicodeDecodeError traceback. Reproduced at head: `fingerprint(b'<svg><\\xff>')` raises UnicodeDecodeError. This call path is new this round and is reached only with an unstaged fingerprinted PNG. Decode with errors="replace" in `scan`'s messages, or catch UnicodeDecodeError there — `scripts/drawings.py:900`, `:205`, `:230`
+
+### False positives
