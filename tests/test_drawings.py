@@ -1474,6 +1474,26 @@ class HookTest(TempRepoCase):
         self.assertIn("stage the rest", result.stderr)
         self.assertFalse((self.repo.path / "a.png").exists())
 
+    def test_staged_png_edit_overwritten_on_disk_is_named(self):
+        v0 = make_svg(COMPLETE)
+        self.repo.write("a.svg", v0)
+        self.repo.write("a.png", make_png(drawings.fingerprint(v0)))
+        self.repo.commit("a.svg", "a.png")
+        edited = make_png(drawings.fingerprint(v0)).replace(b"Software\0test",
+                                                            b"Software\0mine")
+        self.repo.write("a.png", edited)
+        self.repo.write("a.svg", make_svg(COMPLETE, width=4))
+        self.repo.add("a.png", "a.svg")                    # the hand edit is staged
+        result = self.commit(self.env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("staged changes", result.stderr)
+        self.assertIn("still in the index", result.stderr)
+        self.assertIn("git --literal-pathspecs restore -- a.png", result.stderr)
+        self.assertNotEqual(self.repo.read("a.png"), edited)   # re-exported on disk
+        self.assertEqual(drawings.index_blob(self.repo.path, "a.png"), edited)
+        self.repo.git("restore", "--", "a.png")
+        self.assertEqual(self.repo.read("a.png"), edited)
+
     def test_symlinked_png_not_overwritten(self):
         target = self.tmp / "elsewhere.png"
         other = make_png("0" * 64)

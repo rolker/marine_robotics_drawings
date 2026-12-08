@@ -47,8 +47,9 @@ On each commit it looks only at the staged SVGs, as staged:
    stages anything. If the SVG on disk differs from the staged one, it stops
    without exporting: stage or stash the rest first, since the export reads
    the file on disk. It compares them as git does, so line ends that
-   `core.autocrlf` or an `eol` attribute converts are not a difference. A PNG on disk with changes that are not staged (or an
-   untracked one) is handled by its fingerprint (below):
+   `core.autocrlf` or an `eol` attribute converts are not a difference. A
+   PNG on disk with changes that are not staged (or an untracked one) is
+   handled by its fingerprint (below):
    - it carries the staged drawing's fingerprint: it is already exported, and
      is just listed to stage;
    - it carries another fingerprint, from an earlier export: the hook
@@ -56,11 +57,17 @@ On each commit it looks only at the staged SVGs, as staged:
      the drawing's content, not its name, so the hook cannot prove the PNG
      came from this drawing; it treats any PNG that holds a fingerprint as
      its own output, unless the fingerprint matches another drawing in the
-     repository as it is now. A PNG edited by hand in a program that keeps PNG text chunks still
-     carries its fingerprint, so stage such an edit before committing;
+     repository as it is now. A PNG edited by hand in a program that keeps
+     PNG text chunks still carries its fingerprint and would be replaced;
    - it has no fingerprint, matches another drawing, or is not a readable
      PNG file (a symlink, say): the hook stops without exporting rather than
      overwrite it.
+
+   A PNG whose changes are staged is not guarded: if its drawing is stale,
+   the export still replaces the working-tree copy. The staged copy stays
+   in the index, and the hook names the PNG and says how to get it back
+   (`git restore <name>.png`). Staging a hand edit keeps it safe in the
+   index, not on disk.
 
 A PNG staged without its SVG is not compared with the drawing (a known gap).
 

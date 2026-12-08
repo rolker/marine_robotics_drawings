@@ -1064,10 +1064,25 @@ def check(files=(), export_stale=False, cwd="."):
         print("PNGs out of date:\n  %s\n%s"
               % ("\n  ".join(r for _, r in stale), e), file=sys.stderr)
         return 1
+    # A PNG whose change is staged is not guarded above (the working tree
+    # matches the index), so the export replaces it on disk. The staged
+    # copy stays in the index; say so.
+    staged_edits = []
+    for rel, _ in stale:
+        png_rel = rel[:-4] + ".png"
+        staged_png = index_blob(root, png_rel)
+        if staged_png is not None and staged_png != head_blob(root, png_rel):
+            staged_edits.append(png_rel)
     pngs = []
     for rel, _ in stale:
         export_png(root / rel, exe, staged=index_blob(root, rel))
         pngs.append(rel[:-4] + ".png")
+    if staged_edits:
+        print("These PNGs have staged changes; the export replaced them in the "
+              "working tree only, and the staged copy is still in the index:\n"
+              "  %s\nTo get the staged copy back instead of the new export:\n"
+              "  git --literal-pathspecs restore -- %s"
+              % ("\n  ".join(staged_edits), shell_args(staged_edits)), file=sys.stderr)
     if replaced:
         print("These PNGs held an earlier export that was not staged; it was "
               "replaced:\n  %s" % "\n  ".join(replaced), file=sys.stderr)
