@@ -742,3 +742,35 @@ Owner's answer at the findings checkpoint (Integrated Review 71ace9f, one open s
 
 ### Checks
 - `python3 -m unittest discover -s tests`: "Ran 122 tests in 6.428s" / "OK" (no skips).
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-08 13:44 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #5 at `db9affd`
+**Depth**: Deep (reason: whole-PR diff, 29 files, over 14,000 lines changed; fix-round re-review classified on the whole diff)
+**Must-fix**: 0 | **Suggestions**: 0
+
+Re-review of b0ff5d0, which fixes the suggestion from the review at b59acc4 (non-UTF-8 names: staged_paths, repo_root, main_clone_root), plus a whole-PR pass. The fix is correct and complete. Staged names and checkout paths go through os.fsdecode and round-trip into git arguments, file opens and Path operations. `_git_path` strips only the line ending, so trailing spaces in a checkout path now survive. The year lookup and the Inkscape version probe decode with replacement. Stdout is set to backslashreplace behind a hasattr guard. The adversarial reviewer ran the real hook with a staged `caf\xe9.svg` under LC_ALL=C: it exported, stopped, and the commit passed once the PNGs were staged. Nothing remains to fix.
+
+Checks: `python3 -m unittest discover -s tests` ran 122 tests, OK. `drawings.py check *.svg` exits 0. shellcheck --severity=warning is clean on the installer and the hook. flake8 E/W/F on drawings.py shows only W503 (Black style). No GitHub reviews, comments or CI on db9affd.
+
+Specialists: a fresh Claude adversarial subagent on b0ff5d0 plus a skim of drawings.py; Gemini on the full PR diff (complete); Codex on the code diff since b14927a (complete).
+
+Dropped, because they were already ruled on in earlier rounds: Codex's edit-during-render race, the predictable `.fill-tmp`, PNG CRC/IHDR checks, an unreadable unrelated SVG, and the plan's --follow rule; Gemini's staged hand-edited PNG replaced on disk, quoted `]` in a DTD, and the non-atomic PNG write.
+
+Dropped as not defects or too unlikely to matter:
+- The `git add` hint shows a non-UTF-8 name escaped. This is cosmetic, and that case crashed before.
+- A UTF-16 SVG gets a clean refusal, not a traceback.
+- `export` follows a symlinked PNG when run explicitly.
+- An unexported PNG waits one more commit when a ready, unstaged PNG exists. This is the conservative stop as designed.
+- The installer outside a repo exits 128 and writes nothing (reproduced).
+- Absolute or `..` keys in the titles file, and a symlinked SVG at the root under the default fill.
+- A worktree-scope core.hooksPath masking the local value.
+- `a.svg` and `a.SVG` in one repo.
+- A replacement notice is lost when a later render times out.
+
+### Findings
+- [ ] No issues found. LGTM.
