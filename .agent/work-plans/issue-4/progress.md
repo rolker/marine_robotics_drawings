@@ -832,3 +832,40 @@ Triage of the PR-mode Local Review at `db9affd` (approved, 0 must-fix, 0 suggest
 ### Checks
 - `python3 -m unittest discover -s tests`: "Ran 135 tests in 7.596s" / "OK" (no skips).
 - `python3 scripts/drawings.py check *.svg` on the repository's drawings: exit 0.
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-08 14:02 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+**Dispatch**: resumed (agent a996ec51ab4d7959a, resume 1 of 3)
+
+**PR**: #5 at `25b5304`
+**Depth**: Deep (reason: whole-PR diff, 29 files, over 14,000 lines changed; fix-round re-review classified on the whole diff)
+**Must-fix**: 0 | **Suggestions**: 0
+
+Re-review of the fixes for the cold-read review at 2420ccc (371a4dd, be57264, 48ee756, 70e90a9 and df8085f; 19def7b and 25b5304 are bookkeeping), plus a whole-PR pass. All five fixes are correct; nothing remains to fix.
+- M1 (CRLF): `matches_index` hashes the file with git's own clean conversion and compares it to `:0:<path>`. The hook fingerprints the staged blob, and `fingerprint` reads CRLF as LF. No SVG in the repo holds a CR, and `drawings.py check *.svg` exits 0, so no existing PNG's freshness changes. XML parsers normalise CRLF anyway, so the render is unchanged. Names with `~`, `^{}`, `@{}`, `:`, a leading `-` or a space resolve correctly through `:0:` and `hash-object --` (tested). Under autocrlf and under an `ident` attribute, the export-stage-commit flow completes (reproduced by the adversarial reviewer).
+- S1: the installer refuses while the git directory holds executable hooks that are not samples. In a linked worktree `--git-path hooks` resolves to the shared hooks directory. It works under dash, and a missing hooks directory installs cleanly.
+- S2: staged PNG edits that the export replaced on disk are named, with a restore command.
+- S3: the PNG is written to a temporary file and renamed into place. The mode is kept; on failure the temporary file is removed and the old PNG stays.
+- S4: a padded licence URL fails, and the message quotes the value.
+
+Checks: `python3 -m unittest discover -s tests` ran 135 tests, OK. `drawings.py check *.svg` exits 0. shellcheck --severity=warning is clean on the installer and the hook. flake8 E/F on drawings.py is clean. No GitHub reviews, comments or CI on 25b5304.
+
+Specialists: a fresh Claude adversarial subagent on 371a4dd..df8085f (scratch-repo reproductions); Gemini on the full PR diff (complete); Codex on the code diff since b14927a (complete). S5 (tracing photos) is owner-decided and was not reopened.
+
+Dropped as already ruled on: the predictable temporary-file name (same class as `.fill-tmp`), the edit-during-render race and the TOCTOU between check and export, PNG IHDR/CRC checks, worktree- or command-scope core.hooksPath, alternate namespace prefixes, `]` in a DTD, a file named `.svg`, submodules, --follow, and titles-key normalisation.
+
+Dropped as not defects or too unlikely to matter:
+- Codex: a clean filter that changes how an SVG renders, such as its width, would make `matches_index` equal while the PNG renders the disk copy. No filter is assigned to `*.svg` (no .gitattributes). An LFS pointer would fail the metadata check before any export.
+- Gemini: a UTF-16 SVG with a BOM gets a clean refusal.
+- Gemini: the regex attribute scan fails safe through fill's round-trip check.
+- Gemini: one ready PNG makes the commit stop before exporting the others. This is the conservative stop as designed.
+- Gemini: hints with root-relative paths when committing from a subdirectory; the drawings are at the root.
+- Gemini: shallow-clone years, `--titles ""`, and Python older than 3.11 (documented).
+- Adversarial reviewer: a tracked symlinked PNG is refused; this is a deliberate guard.
+- Adversarial reviewer: Inkscape may write an http licence URL. The https rule predates this round and the message is explicit.
+
+### Findings
+- [ ] No issues found. LGTM.
