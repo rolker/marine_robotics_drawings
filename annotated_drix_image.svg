@@ -103,9 +103,14 @@
         </dc:creator>
         <dc:rights>
           <cc:Agent>
-            <dc:title>Copyright Roland Arsenault</dc:title>
+            <dc:title>Photographs by KG Fairbarn; annotations and layout copyright Roland Arsenault</dc:title>
           </cc:Agent>
         </dc:rights>
+        <dc:contributor>
+          <cc:Agent>
+            <dc:title>KG Fairbarn</dc:title>
+          </cc:Agent>
+        </dc:contributor>
         <cc:license
            rdf:resource="https://creativecommons.org/licenses/by-sa/4.0/" />
       </cc:Work>

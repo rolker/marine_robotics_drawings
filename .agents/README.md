@@ -79,12 +79,11 @@ Do not open Inkscape's window; its command line is headless.
   export target. An export using the stored target would overwrite the narrow
   drawing's PNG instead of writing `no_gps_underwater_wide.png`.
 - **Embedded photos.** `annotated_drix_image.svg` embeds three photos as
-  base64 data; it is the only drawing that does. They were taken by CCOM
-  members whose names are not yet recorded. On 2026-12-08 the owner chose to
-  stamp the file with his own name and CC BY-SA 4.0 for now, and to update
-  the attribution once he knows who took them. `fill` never overwrites a
-  field, so that update is an edit of the file's `dc:rights` (and any
-  contributor credit) by hand; ask the owner before changing it.
+  base64 data; it is the only drawing that does. The photos are by KG
+  Fairbarn, who agreed to their release under CC BY-SA 4.0; he is credited
+  as contributor and in the rights line, and the annotations and layout are
+  the owner's. `fill` never overwrites a field, so any change to this credit
+  is an edit by hand; ask the owner first.
 - **Inkscape versions.** The SVGs were last saved by Inkscape 0.92.5; newer
   Inkscape (1.x) uses different command-line export options than 0.92. The
   scripts require 1.x and refuse anything else.
