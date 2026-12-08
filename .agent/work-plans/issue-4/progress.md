@@ -259,3 +259,19 @@ Owner inputs, all given in conversation on 2026-12-08:
 - author.toml: "Write the author.toml file with my name." The owner explicitly asked the host to create it, overriding for this once the plan's rule that agents never create it. Content: creator "Roland Arsenault", rights "Copyright Roland Arsenault".
 - "remove the trace photos from P2-P4": delete the hidden "Image" layer (one embedded tracing photo each) from mobile_lab.svg, nui.svg and nui-drix-nautilus.svg. Verified on scratch copies: renders are pixel-identical before and after. Those three PNGs are re-exported at 300 DPI because their fingerprint changes.
 - annotated_drix_image.svg (visible photos by CCOM members, photographers unknown) is left out of the backfill: no creator, rights or licence stamped.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-08 11:38 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Mode**: inline
+**Branch**: feature/issue-4 at `b14927a`
+
+Host takeover of the remaining implement step (owner's go-ahead in the preceding Checkpoint). Code, tests and docs came from the dispatched pass (73728ab).
+
+- Installed the hook: `scripts/install_hooks.sh` set core.hooksPath = scripts/hooks in the owner's clone (owner's Q2 answer).
+- Ran the suite: `python3 -m unittest discover -s tests`: "Ran 58 tests ... OK" before the backfill and "OK" after.
+- f4f057a: `drawings.py fill --titles ~/drawing_titles.toml` on 15 SVGs (all but annotated_drix_image.svg). Diff touches only <metadata> lines; every dc:date came out 2022 (the files' first commit). Exported satellite.png (new). `drawings.py check` exit 0; the hook passed the commit.
+- b14927a: removed the hidden "Image" layer (one embedded tracing photo each) from mobile_lab.svg, nui.svg, nui-drix-nautilus.svg. The hook exported the three PNGs at 300 DPI and stopped the commit as designed; the PNGs were inspected and staged, and the commit then passed. New sizes: mobile_lab.png 1330x1399, nui.png 1747x878, nui-drix-nautilus.png 10724x5687 (1.2 MB).
+- annotated_drix_image.svg untouched (photos by CCOM members not yet named).
+- author.toml was created by the host at the owner's explicit request, at the main clone's root; it is untracked there and ignored on this branch.
