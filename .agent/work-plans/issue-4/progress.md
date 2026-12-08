@@ -317,3 +317,27 @@ Specialists: static analysis (flake8 E/W/F clean apart from Black-compatible W50
 - `python3 -m unittest discover -s tests`: `Ran 78 tests in 2.882s` / `OK` (no skips; the two headless Inkscape export tests ran)
 - `python3 scripts/drawings.py check satellite.svg mobile_lab.svg`: exit 0
 - No drawing SVG or PNG, author.toml or titles file touched; annotated_drix_image.svg untouched.
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-08 11:53 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: changes-requested
+**Dispatch**: resumed (agent a0acf26d7bb1c07d4, resume 1 of 3)
+
+**Branch**: feature/issue-4 at `98dee72`
+**Base**: origin/main
+**Depth**: Deep (reason: whole-branch diff, 28 files, over 2,700 lines changed)
+**Must-fix**: 2 | **Suggestions**: 5
+**Round**: 2 | **Ship**: continue — round 2: must-fix rising (1 -> 2); both are mechanical one-line fixes
+
+All five round-1 findings were addressed, in 2645257..adc0913. Checks: flake8 E/W/F has one E501 (tests/test_drawings.py:686, line length 112; no project linter config, so not listed). `sh -n` passes. `python3 -m unittest discover -s tests` ran 78 tests OK. `drawings.py check` passes on the 15 filled SVGs. Claude adversarial: a fresh subagent on the whole code. Cross-model: Gemini ran on the full branch diff and completed. Codex cannot take a diff without the SVG and PNG data (`cross_model_review.sh` has no path filter), so it ran in a second call on the fix diff since b14927a (code only, the data commits were verified in round 1) and completed. M2 was reproduced in a scratch directory: the pasted hint left the drawing at 0 bytes.
+
+### Findings
+- [ ] (must-fix) The installer's `|| true` swallows every `git config` failure, not only exit 1 (key absent). On git older than 2.26 (no `--show-scope`, exit 129), or with a malformed config, the guard is skipped and an existing `core.hooksPath` is overwritten. Tolerate exit 1 only. Found by the adversarial reviewer; Gemini concurs — `scripts/install_hooks.sh:8`
+- [ ] (must-fix) The metadata-failure hint prints `fill --titles <titles.toml> FILE`. Pasted into a shell, that redirects stdout to the drawing and truncates it when `titles.toml` exists in the cwd (reproduced: 0 bytes). Use a placeholder without angle brackets. Found by Codex — `scripts/drawings.py:824`
+- [ ] (suggestion) fill can still produce a traceback, or silently drop content. `_metadata_elements(new)` raises an uncaught ParseError for an `rdf:resource` written with a second prefix bound to the RDF namespace, or a control character in a title or author value. Comments, PIs and CDATA inside an "empty" field are dropped and the guard does not see it. Wrap the post-edit parses in DrawingsError, and refuse when the content between the tags is not whitespace only — `scripts/drawings.py:337`, `:489`
+- [ ] (suggestion) The suggested commands still break on odd names. export passes a relative `-x.svg` to Inkscape (Path strips the `./`); pass an absolute path. The `git add` hint treats names as pathspecs (glob characters); use `git --literal-pathspecs add --` — `scripts/drawings.py:723`, `:862`
+- [ ] (suggestion) The "kept" rule accepts any unfingerprinted staged PNG while the drawing is unchanged from HEAD, even a PNG that is newly added or changed. png_chunks accepts a PNG with no IEND. Require the staged PNG to equal HEAD's for "kept", and require IEND. Found by Gemini — `scripts/drawings.py:760-780`, `:634`
+- [ ] (suggestion) Test gaps. Whitespace-only fill is not asserted byte-exact: the mutant `close = node.open_end` passes. Nothing covers a self-closing `<metadata/>` that needs namespace declarations, the `_apply` ordering case (the mutant that sorts by start only passes). Found by mutation testing — `tests/test_drawings.py:117`, `:293`
+- [ ] (suggestion) The public README's bulk `fill` (no file names) also covers `annotated_drix_image.svg`. A titles file that holds its title, as the owner's does with all 16, would stamp it with the owner's creator, rights and CC BY-SA. Note the exception beside the command. Found by Codex — `README.md:101`
