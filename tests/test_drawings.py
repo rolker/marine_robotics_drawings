@@ -1,0 +1,855 @@
+"""Tests for scripts/drawings.py, the pre-commit hook and install_hooks.sh.
+
+Run from the repository root:  python3 -m unittest discover -s tests -v
+
+Every test works in temporary git repositories with their own identity and
+no global or system git configuration. Real Inkscape is used only by the
+export tests, and only when Inkscape 1.x is installed; the hook tests use a
+fake inkscape on PATH.
+"""
+
+import contextlib
+import datetime
+import importlib.util
+import io
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+import zlib
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+SCRIPTS = REPO / "scripts"
+
+spec = importlib.util.spec_from_file_location("drawings", SCRIPTS / "drawings.py")
+drawings = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(drawings)
+
+LICENSE = drawings.LICENSE_URL
+THIS_YEAR = str(datetime.date.today().year)
+
+GIT_ENV = {
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@example.invalid",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@example.invalid",
+}
+_saved_env = {}
+
+
+def setUpModule():
+    for key in list(GIT_ENV) + ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"]:
+        _saved_env[key] = os.environ.get(key)
+    os.environ.update(GIT_ENV)
+    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
+        os.environ.pop(key, None)
+
+
+def tearDownModule():
+    for key, value in _saved_env.items():
+        if value is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = value
+
+
+# --------------------------------------------------------------------------
+# Fixtures
+
+SVG_OPEN = """<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+{ns}   xmlns:svg="http://www.w3.org/2000/svg"
+   xmlns="http://www.w3.org/2000/svg"
+   width="10mm"
+   height="5mm"
+   viewBox="0 0 10 5"
+   version="1.1"
+   id="svg8">
+  <defs
+     id="defs2" />
+"""
+NS_DECLS = """   xmlns:dc="http://purl.org/dc/elements/1.1/"
+   xmlns:cc="http://creativecommons.org/ns#"
+   xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+"""
+METADATA = """  <metadata
+     id="metadata5">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        {children}
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+"""
+SHAPE = '<rect x="1" y="1" width="{w}" height="2" id="r1" style="fill:#0c2d53" />'
+SVG_CLOSE = """  <g id="layer1">
+    {shape}
+  </g>
+</svg>
+"""
+
+TITLE = "<dc:title>A boat</dc:title>"
+DATE = "<dc:date>2019</dc:date>"
+CREATOR = "<dc:creator><cc:Agent><dc:title>Ann Author</dc:title></cc:Agent></dc:creator>"
+RIGHTS = "<dc:rights><cc:Agent><dc:title>Copyright Ann Author</dc:title></cc:Agent></dc:rights>"
+LIC = '<cc:license rdf:resource="%s" />' % LICENSE
+COMPLETE = "\n        ".join([TITLE, DATE, CREATOR, RIGHTS, LIC])
+EMPTY = "<dc:title></dc:title>"
+
+EMPTY_FORMS = {
+    "absent": None,
+    "self-closing": "<{q} />",
+    "open-close": "<{q}></{q}>",
+    "whitespace": "<{q}>  \n   </{q}>",
+}
+FIELD_QNAMES = {"title": "dc:title", "date": "dc:date", "creator": "dc:creator",
+                "rights": "dc:rights", "license": "cc:license"}
+FIELD_XML = {"title": TITLE, "date": DATE, "creator": CREATOR, "rights": RIGHTS,
+             "license": LIC}
+
+AUTHOR = 'creator = "Ann Author"\nrights = "Copyright Ann Author"\n'
+
+
+def make_svg(children=EMPTY, width=2, metadata=True, ns=True, metadata_text=None):
+    meta = metadata_text if metadata_text is not None else (
+        METADATA.format(children=children) if metadata else "")
+    return (SVG_OPEN.format(ns=NS_DECLS if ns else "") + meta
+            + SVG_CLOSE.format(shape=SHAPE.format(w=width))).encode()
+
+
+def without_field(field, form="absent"):
+    parts = []
+    for f in drawings.FIELDS:
+        if f != field:
+            parts.append(FIELD_XML[f])
+        elif EMPTY_FORMS[form] is not None:
+            parts.append(EMPTY_FORMS[form].format(q=FIELD_QNAMES[field]))
+    return "\n        ".join(parts)
+
+
+def make_png(fingerprint=None):
+    """A valid 2x1 greyscale PNG, optionally with the fingerprint chunk."""
+    def chunk(ctype, body):
+        return (struct.pack(">I", len(body)) + ctype + body
+                + struct.pack(">I", zlib.crc32(ctype + body) & 0xFFFFFFFF))
+    ihdr = struct.pack(">IIBBBBB", 2, 1, 8, 0, 0, 0, 0)
+    data = (drawings.PNG_SIGNATURE + chunk(b"IHDR", ihdr)
+            + chunk(b"tEXt", b"Software\0test")
+            + chunk(b"IDAT", zlib.compress(b"\0\x10\x20"))
+            + chunk(b"IEND", b""))
+    if fingerprint is not None:
+        data = drawings.png_set_text(data, drawings.PNG_FINGERPRINT_KEY, fingerprint)
+    return data
+
+
+def strip_metadata(data):
+    return re.sub(rb"\s*<metadata.*?</metadata>", b"", data, count=1, flags=re.S)
+
+
+class Repo:
+    """A temporary git repository."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.path.mkdir(parents=True, exist_ok=True)
+        self.git("init", "-q", "-b", "main")
+
+    def git(self, *args, check=True, env=None, date=None):
+        full_env = dict(os.environ)
+        if env:
+            full_env.update(env)
+        if date:
+            full_env["GIT_AUTHOR_DATE"] = full_env["GIT_COMMITTER_DATE"] = date
+        result = subprocess.run(["git", *args], cwd=self.path, capture_output=True,
+                                text=True, env=full_env)
+        if check and result.returncode != 0:
+            raise AssertionError("git %s failed:\n%s%s" % (args, result.stdout, result.stderr))
+        return result
+
+    def write(self, name, data):
+        path = self.path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data if isinstance(data, bytes) else data.encode())
+        return path
+
+    def read(self, name):
+        return (self.path / name).read_bytes()
+
+    def add(self, *names):
+        self.git("add", "--", *names)
+
+    def commit(self, *names, msg="c", date=None):
+        if names:
+            self.add(*names)
+        self.git("commit", "-q", "--no-verify", "-m", msg, date=date)
+
+
+def run_quiet(func, *args, **kwargs):
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            code = func(*args, **kwargs)
+        except drawings.DrawingsError as e:
+            print(str(e), file=err)
+            code = "error"
+    return code, out.getvalue(), err.getvalue()
+
+
+class TempRepoCase(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name)
+        self.repo = Repo(self.tmp / "main")
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def titles(self, entries):
+        path = self.tmp / "titles.toml"
+        lines = ["[titles]"] + ['"%s" = "%s"' % kv for kv in entries.items()]
+        path.write_text("\n".join(lines) + "\n")
+        return str(path)
+
+    def fill(self, files=(), titles=None, cwd=None):
+        return run_quiet(drawings.fill, list(files), titles, cwd=str(cwd or self.repo.path))
+
+    def check(self, files=(), export=False):
+        return run_quiet(drawings.check, list(files), export, cwd=str(self.repo.path))
+
+
+# --------------------------------------------------------------------------
+# fill
+
+class FillTest(TempRepoCase):
+    def setUp(self):
+        super().setUp()
+        self.repo.write("author.toml", AUTHOR)
+
+    def assert_complete(self, data, title="A boat"):
+        values = drawings.read_fields(data)
+        self.assertEqual(values["title"], title)
+        self.assertEqual(values["creator"], "Ann Author")
+        self.assertEqual(values["rights"], "Copyright Ann Author")
+        self.assertEqual(values["license"], LICENSE)
+        self.assertTrue(values["date"])
+        self.assertEqual(drawings.metadata_problems(data), [])
+
+    def test_inserts_block_when_metadata_absent(self):
+        original = make_svg(metadata=False)
+        self.repo.write("a.svg", original)
+        code, _, err = self.fill(titles=self.titles({"a.svg": "A boat"}))
+        self.assertEqual(code, 0, err)
+        new = self.repo.read("a.svg")
+        self.assert_complete(new)
+        self.assertEqual(strip_metadata(new), original)
+        self.assertEqual(drawings.fingerprint(new), drawings.fingerprint(original))
+
+    def test_inserted_block_declares_namespaces_on_metadata(self):
+        original = make_svg(metadata=False, ns=False)
+        self.repo.write("a.svg", original)
+        code, _, err = self.fill(titles=self.titles({"a.svg": "A boat"}))
+        self.assertEqual(code, 0, err)
+        new = self.repo.read("a.svg")
+        self.assert_complete(new)
+        svg_tag = new[new.find(b"<svg"):new.find(b">", new.find(b"<svg"))]
+        self.assertNotIn(b"xmlns:dc", svg_tag)
+        meta_tag = new[new.find(b"<metadata"):new.find(b">", new.find(b"<metadata"))]
+        for prefix in (b"dc", b"cc", b"rdf"):
+            self.assertIn(b"xmlns:" + prefix, meta_tag)
+        self.assertEqual(drawings.fingerprint(new), drawings.fingerprint(original))
+
+    def test_empty_metadata_gains_namespaces_on_metadata(self):
+        original = make_svg(ns=False, metadata_text='  <metadata\n     id="metadata5" />\n')
+        self.repo.write("a.svg", original)
+        code, _, err = self.fill(titles=self.titles({"a.svg": "A boat"}))
+        self.assertEqual(code, 0, err)
+        new = self.repo.read("a.svg")
+        self.assert_complete(new)
+        meta_tag = new[new.find(b"<metadata"):new.find(b">", new.find(b"<metadata"))]
+        self.assertIn(b"xmlns:dc", meta_tag)
+        self.assertEqual(drawings.fingerprint(new), drawings.fingerprint(original))
+
+    def test_metadata_without_work(self):
+        original = make_svg(metadata_text='  <metadata\n     id="metadata5">\n  </metadata>\n')
+        self.repo.write("a.svg", original)
+        code, _, err = self.fill(titles=self.titles({"a.svg": "A boat"}))
+        self.assertEqual(code, 0, err)
+        self.assert_complete(self.repo.read("a.svg"))
+
+    def test_each_empty_form_is_filled(self):
+        for field in drawings.FIELDS:
+            for form in EMPTY_FORMS:
+                if field == "license" and form == "whitespace":
+                    continue  # cc:license carries its value in an attribute
+                with self.subTest(field=field, form=form):
+                    original = make_svg(without_field(field, form))
+                    self.assertTrue(drawings.metadata_problems(original))
+                    self.repo.write("a.svg", original)
+                    code, _, err = self.fill(titles=self.titles({"a.svg": "A boat"}))
+                    self.assertEqual(code, 0, err)
+                    new = self.repo.read("a.svg")
+                    self.assert_complete(new)
+                    self.assertEqual(drawings.fingerprint(new), drawings.fingerprint(original))
+
+    def test_empty_licence_attribute_is_filled(self):
+        children = without_field("license") + '\n        <cc:license rdf:resource="  " />'
+        self.repo.write("a.svg", make_svg(children))
+        code, _, err = self.fill()
+        self.assertEqual(code, 0, err)
+        self.assert_complete(self.repo.read("a.svg"))
+
+    def test_existing_creator_and_title_kept(self):
+        children = "\n        ".join([
+            "<dc:title>Old title</dc:title>",
+            "<dc:creator><cc:Agent><dc:title>Someone Else</dc:title></cc:Agent></dc:creator>"])
+        self.repo.write("a.svg", make_svg(children))
+        code, out, err = self.fill(titles=self.titles({"a.svg": "New title"}))
+        self.assertEqual(code, 0, err)
+        values = drawings.read_fields(self.repo.read("a.svg"))
+        self.assertEqual(values["title"], "Old title")
+        self.assertEqual(values["creator"], "Someone Else")
+        self.assertEqual(values["rights"], "Copyright Ann Author")
+        self.assertIn("titles-file entry is ignored", out)
+
+    def test_existing_other_licence_not_overwritten(self):
+        other = without_field("license") + \
+            '\n        <cc:license rdf:resource="https://example.invalid/other" />'
+        self.repo.write("a.svg", make_svg(other))
+        code, _, err = self.fill()
+        self.assertEqual(code, 0, err)
+        new = self.repo.read("a.svg")
+        self.assertEqual(drawings.read_fields(new)["license"], "https://example.invalid/other")
+        self.assertTrue(drawings.metadata_problems(new))
+
+    def test_title_from_titles_file_is_escaped(self):
+        self.repo.write("a.svg", make_svg())
+        code, _, err = self.fill(titles=self.titles({"a.svg": "Boat & <buoy>"}))
+        self.assertEqual(code, 0, err)
+        new = self.repo.read("a.svg")
+        self.assertIn(b"Boat &amp; &lt;buoy&gt;", new)
+        self.assert_complete(new, title="Boat & <buoy>")
+
+    def test_missing_title_entry_writes_nothing(self):
+        a, b = make_svg(), make_svg(width=3)
+        self.repo.write("a.svg", a)
+        self.repo.write("b.svg", b)
+        code, _, err = self.fill(titles=self.titles({"a.svg": "A boat"}))
+        self.assertEqual(code, "error")
+        self.assertIn("b.svg", err)
+        self.assertEqual(self.repo.read("a.svg"), a)
+        self.assertEqual(self.repo.read("b.svg"), b)
+
+    def test_no_titles_option_with_empty_title_writes_nothing(self):
+        a = make_svg()
+        self.repo.write("a.svg", a)
+        code, _, err = self.fill()
+        self.assertEqual(code, "error")
+        self.assertIn("--titles", err)
+        self.assertEqual(self.repo.read("a.svg"), a)
+
+    def test_unknown_key_writes_nothing(self):
+        a = make_svg()
+        self.repo.write("a.svg", a)
+        code, _, err = self.fill(titles=self.titles({"a.svg": "A boat", "typo.svg": "X"}))
+        self.assertEqual(code, "error")
+        self.assertIn("typo.svg", err)
+        self.assertEqual(self.repo.read("a.svg"), a)
+
+    def test_empty_title_string_writes_nothing(self):
+        a = make_svg()
+        self.repo.write("a.svg", a)
+        code, _, err = self.fill(titles=self.titles({"a.svg": "  "}))
+        self.assertEqual(code, "error")
+        self.assertIn("empty", err)
+        self.assertEqual(self.repo.read("a.svg"), a)
+
+    def test_subset_ignores_entries_for_other_drawings(self):
+        b = make_svg(width=3)
+        self.repo.write("a.svg", make_svg())
+        self.repo.write("b.svg", b)
+        titles = self.titles({"a.svg": "A boat", "b.svg": "B boat"})
+        code, _, err = self.fill(["a.svg"], titles)
+        self.assertEqual(code, 0, err)
+        self.assert_complete(self.repo.read("a.svg"))
+        self.assertEqual(self.repo.read("b.svg"), b)
+
+    def test_default_fills_every_svg_present(self):
+        self.repo.write("a.svg", make_svg())
+        self.repo.write("b.svg", make_svg(width=3))
+        code, _, err = self.fill(titles=self.titles({"a.svg": "A boat", "b.svg": "B boat"}))
+        self.assertEqual(code, 0, err)
+        self.assert_complete(self.repo.read("a.svg"))
+        self.assert_complete(self.repo.read("b.svg"), title="B boat")
+
+    def test_rerun_changes_nothing(self):
+        self.repo.write("a.svg", make_svg())
+        titles = self.titles({"a.svg": "A boat"})
+        self.assertEqual(self.fill(titles=titles)[0], 0)
+        once = self.repo.read("a.svg")
+        code, out, err = self.fill(titles=titles)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.repo.read("a.svg"), once)
+        self.assertIn("complete, unchanged", out)
+
+    def test_non_metadata_bytes_unchanged(self):
+        original = make_svg(without_field("rights", "self-closing"))
+        self.repo.write("a.svg", original)
+        self.assertEqual(self.fill()[0], 0)
+        new = self.repo.read("a.svg")
+        self.assertNotEqual(new, original)
+        self.assertEqual(strip_metadata(new), strip_metadata(original))
+
+    def test_year_from_first_commit(self):
+        self.repo.write("a.svg", make_svg())
+        self.repo.commit("a.svg", date="2019-05-01T12:00:00+00:00")
+        self.repo.write("a.svg", make_svg(width=3))
+        self.repo.commit("a.svg", date="2023-05-01T12:00:00+00:00")
+        code, _, err = self.fill(titles=self.titles({"a.svg": "A boat"}))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(drawings.read_fields(self.repo.read("a.svg"))["date"], "2019")
+
+    def test_year_of_uncommitted_file_is_this_year(self):
+        self.repo.write("a.svg", make_svg())
+        self.assertEqual(self.fill(titles=self.titles({"a.svg": "A boat"}))[0], 0)
+        self.assertEqual(drawings.read_fields(self.repo.read("a.svg"))["date"], THIS_YEAR)
+
+    def test_missing_author_file_refuses_and_writes_nothing(self):
+        (self.repo.path / "author.toml").unlink()
+        a = make_svg()
+        self.repo.write("a.svg", a)
+        code, _, err = self.fill(titles=self.titles({"a.svg": "A boat"}))
+        self.assertEqual(code, "error")
+        self.assertIn(str(self.repo.path.resolve() / "author.toml"), err)
+        self.assertIn('creator = "', err)
+        self.assertEqual(self.repo.read("a.svg"), a)
+        self.assertFalse((self.repo.path / "author.toml").exists())
+
+    def test_author_file_with_empty_field_refuses(self):
+        self.repo.write("author.toml", 'creator = "Ann Author"\nrights = ""\n')
+        a = make_svg()
+        self.repo.write("a.svg", a)
+        code, _, err = self.fill(titles=self.titles({"a.svg": "A boat"}))
+        self.assertEqual(code, "error")
+        self.assertIn("rights", err)
+        self.assertEqual(self.repo.read("a.svg"), a)
+
+    def test_author_file_not_needed_when_creator_and_rights_set(self):
+        (self.repo.path / "author.toml").unlink()
+        self.repo.write("a.svg", make_svg(without_field("title")))
+        code, _, err = self.fill(titles=self.titles({"a.svg": "A boat"}))
+        self.assertEqual(code, 0, err)
+        self.assert_complete(self.repo.read("a.svg"))
+
+    def test_wrong_namespace_prefix_refuses(self):
+        bad = make_svg(metadata=False).replace(
+            b'xmlns:dc="http://purl.org/dc/elements/1.1/"', b'xmlns:dc="http://example.invalid/"')
+        self.repo.write("a.svg", bad)
+        code, _, err = self.fill(titles=self.titles({"a.svg": "A boat"}))
+        self.assertEqual(code, "error")
+        self.assertIn("prefix dc", err)
+        self.assertEqual(self.repo.read("a.svg"), bad)
+
+
+class AuthorFileTest(TempRepoCase):
+    def test_found_from_linked_worktree(self):
+        self.repo.write("README", "x")
+        self.repo.commit("README")
+        wt = self.tmp / "wt"
+        self.repo.git("worktree", "add", "-q", "-b", "feature", str(wt))
+        self.repo.write("author.toml", AUTHOR)
+        self.assertEqual(drawings.author_path(wt), (self.repo.path / "author.toml").resolve())
+        (wt / "a.svg").write_bytes(make_svg())
+        code, _, err = self.fill(titles=self.titles({"a.svg": "A boat"}), cwd=wt)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(drawings.read_fields((wt / "a.svg").read_bytes())["creator"], "Ann Author")
+
+    def test_found_from_subdirectory_of_main_clone(self):
+        sub = self.repo.path / "sub"
+        sub.mkdir()
+        self.assertEqual(drawings.author_path(sub), (self.repo.path / "author.toml").resolve())
+
+    def test_git_user_name_ignored(self):
+        self.repo.git("config", "user.name", "Somebody Else")
+        self.repo.write("author.toml", AUTHOR)
+        self.repo.write("a.svg", make_svg())
+        self.assertEqual(self.fill(titles=self.titles({"a.svg": "A boat"}))[0], 0)
+        new = self.repo.read("a.svg")
+        self.assertEqual(drawings.read_fields(new)["creator"], "Ann Author")
+        self.assertNotIn(b"Somebody Else", new)
+
+
+# --------------------------------------------------------------------------
+# fingerprint and PNG chunk
+
+class FingerprintTest(unittest.TestCase):
+    def test_ignores_metadata_edits(self):
+        self.assertEqual(drawings.fingerprint(make_svg(EMPTY)),
+                         drawings.fingerprint(make_svg(COMPLETE)))
+
+    def test_ignores_metadata_absent_versus_present(self):
+        self.assertEqual(drawings.fingerprint(make_svg(metadata=False)),
+                         drawings.fingerprint(make_svg(COMPLETE)))
+
+    def test_changes_on_shape_edit(self):
+        self.assertNotEqual(drawings.fingerprint(make_svg(COMPLETE, width=2)),
+                            drawings.fingerprint(make_svg(COMPLETE, width=3)))
+
+
+class PngTextTest(unittest.TestCase):
+    def chunks(self, data):
+        out = []
+        for ctype, start, end in drawings.png_chunks(data):
+            body = data[start + 8:end - 4]
+            crc = struct.unpack(">I", data[end - 4:end])[0]
+            self.assertEqual(crc, zlib.crc32(ctype + body) & 0xFFFFFFFF, ctype)
+            out.append((ctype, body))
+        return out
+
+    def test_round_trip(self):
+        original = make_png()
+        data = drawings.png_set_text(original, "drawings-svg-sha256", "abc123")
+        chunks = self.chunks(data)
+        types = [c for c, _ in chunks]
+        self.assertEqual(types[0], b"IHDR")
+        self.assertEqual(types[-1], b"IEND")
+        self.assertLess(types.index(b"tEXt"), types.index(b"IDAT"))
+        idat = b"".join(b for c, b in chunks if c == b"IDAT")
+        self.assertEqual(zlib.decompress(idat), b"\0\x10\x20")
+        self.assertEqual(drawings.png_get_text(data, "drawings-svg-sha256"), "abc123")
+        self.assertEqual(drawings.png_get_text(data, "Software"), "test")
+        self.assertIsNone(drawings.png_get_text(original, "drawings-svg-sha256"))
+
+    def test_set_twice_replaces(self):
+        data = drawings.png_set_text(make_png(), "drawings-svg-sha256", "one")
+        data = drawings.png_set_text(data, "drawings-svg-sha256", "two")
+        keys = [b.partition(b"\0")[0] for c, b in self.chunks(data) if c == b"tEXt"]
+        self.assertEqual(keys.count(b"drawings-svg-sha256"), 1)
+        self.assertEqual(drawings.png_get_text(data, "drawings-svg-sha256"), "two")
+
+    def test_not_a_png(self):
+        with self.assertRaises(drawings.DrawingsError):
+            drawings.png_get_text(b"GIF89a", "x")
+
+
+# --------------------------------------------------------------------------
+# check
+
+class CheckTest(TempRepoCase):
+    def stage(self, name, data):
+        self.repo.write(name, data)
+        self.repo.add(name)
+
+    def fresh_png(self, svg_data):
+        return make_png(drawings.fingerprint(svg_data))
+
+    def test_each_missing_field_fails(self):
+        for field in drawings.FIELDS:
+            with self.subTest(field=field):
+                svg = make_svg(without_field(field))
+                self.stage("a.svg", svg)
+                self.stage("a.png", self.fresh_png(svg))
+                code, _, err = self.check()
+                self.assertEqual(code, 1)
+                self.assertIn("missing or empty: " + drawings.LABELS[field], err)
+                self.assertIn("drawings.py fill", err)
+
+    def test_self_closing_title_fails(self):
+        svg = make_svg(without_field("title", "self-closing"))
+        self.stage("a.svg", svg)
+        self.stage("a.png", self.fresh_png(svg))
+        code, _, err = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("title", err)
+
+    def test_wrong_licence_url_fails(self):
+        svg = make_svg(without_field("license")
+                       + '\n        <cc:license rdf:resource="https://creativecommons.org/licenses/by/4.0/" />')
+        self.stage("a.svg", svg)
+        self.stage("a.png", self.fresh_png(svg))
+        code, _, err = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("must be " + LICENSE, err)
+
+    def test_missing_png_fails(self):
+        self.stage("a.svg", make_svg(COMPLETE))
+        code, _, err = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("a.png is missing", err)
+
+    def test_stale_png_fails(self):
+        self.stage("a.svg", make_svg(COMPLETE, width=3))
+        self.stage("a.png", self.fresh_png(make_svg(COMPLETE, width=2)))
+        code, _, err = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("different version", err)
+
+    def test_fresh_png_passes(self):
+        svg = make_svg(COMPLETE)
+        self.stage("a.svg", svg)
+        self.stage("a.png", self.fresh_png(svg))
+        code, _, err = self.check()
+        self.assertEqual(code, 0, err)
+
+    def test_fresh_png_with_metadata_only_change_passes(self):
+        self.stage("a.png", self.fresh_png(make_svg(EMPTY)))
+        self.stage("a.svg", make_svg(COMPLETE))
+        self.assertEqual(self.check()[0], 0)
+
+    def test_kept_old_png_passes_when_drawing_unchanged(self):
+        self.repo.write("a.svg", make_svg(EMPTY))
+        self.repo.write("a.png", make_png())
+        self.repo.commit("a.svg", "a.png")
+        self.stage("a.svg", make_svg(COMPLETE))
+        code, _, err = self.check()
+        self.assertEqual(code, 0, err)
+
+    def test_old_png_with_changed_drawing_fails(self):
+        self.repo.write("a.svg", make_svg(EMPTY))
+        self.repo.write("a.png", make_png())
+        self.repo.commit("a.svg", "a.png")
+        self.stage("a.svg", make_svg(COMPLETE, width=3))
+        code, _, err = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("no fingerprint", err)
+
+    def test_old_png_with_new_drawing_fails(self):
+        self.stage("a.png", make_png())
+        self.stage("a.svg", make_svg(COMPLETE))
+        code, _, err = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("no fingerprint", err)
+
+    def test_png_read_from_index_not_working_tree(self):
+        svg = make_svg(COMPLETE, width=3)
+        self.stage("a.svg", svg)
+        self.stage("a.png", self.fresh_png(make_svg(COMPLETE, width=2)))
+        self.repo.write("a.png", self.fresh_png(svg))  # fresh, but not staged
+        self.assertEqual(self.check()[0], 1)
+        self.repo.add("a.png")
+        self.repo.write("a.png", make_png())            # stale, but not staged
+        self.assertEqual(self.check()[0], 0)
+
+    def test_svg_read_from_index_not_working_tree(self):
+        svg = make_svg(COMPLETE)
+        self.stage("a.svg", make_svg(EMPTY))
+        self.stage("a.png", self.fresh_png(svg))
+        self.repo.write("a.svg", svg)  # complete, but not staged
+        self.assertEqual(self.check()[0], 1)
+
+    def test_author_file_staged_refused_without_any_svg(self):
+        self.repo.write("author.toml", AUTHOR)
+        self.repo.git("add", "-f", "author.toml")
+        code, _, err = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("author.toml is staged", err)
+
+    def test_only_staged_svgs_examined(self):
+        self.repo.write("broken.svg", make_svg(EMPTY))
+        self.repo.commit("broken.svg")
+        self.repo.write("broken.svg", make_svg(EMPTY, width=5))  # modified, not staged
+        svg = make_svg(COMPLETE)
+        self.stage("a.svg", svg)
+        self.stage("a.png", self.fresh_png(svg))
+        code, _, err = self.check()
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("broken", err)
+
+    def test_renamed_svg_is_checked(self):
+        self.repo.write("a.svg", make_svg(EMPTY))
+        self.repo.commit("a.svg")
+        self.repo.git("mv", "a.svg", "b.svg")
+        code, _, err = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("b.svg: missing or empty", err)
+
+    def test_explicit_file_checked_from_index(self):
+        svg = make_svg(COMPLETE)
+        self.repo.write("a.svg", svg)
+        self.repo.write("a.png", self.fresh_png(svg))
+        self.repo.commit("a.svg", "a.png")
+        self.assertEqual(self.check(["a.svg"])[0], 0)
+        self.assertEqual(self.check([])[0], 0)
+
+
+# --------------------------------------------------------------------------
+# pre-commit hook
+
+FAKE_INKSCAPE = """#!{python}
+import os, sys
+args = sys.argv[1:]
+with open(os.environ["FAKE_INKSCAPE_LOG"], "a") as log:
+    log.write(" ".join(args) + "\\n")
+if args == ["--version"]:
+    print("Inkscape 1.2.2 (fake)")
+    sys.exit(0)
+out = [a.split("=", 1)[1] for a in args if a.startswith("--export-filename=")][0]
+with open(out, "wb") as f:
+    f.write(bytes.fromhex("{png}"))
+"""
+
+
+class HookTest(TempRepoCase):
+    def setUp(self):
+        super().setUp()
+        shutil.copytree(SCRIPTS, self.repo.path / "scripts",
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        self.repo.git("config", "core.hooksPath", "scripts/hooks")
+        self.repo.git("add", "scripts")
+        self.assertEqual(self.commit().returncode, 0)  # the hook passes with no SVG
+        self.bin = self.tmp / "bin"
+        self.bin.mkdir()
+        self.log = self.tmp / "inkscape.log"
+        fake = self.bin / "inkscape"
+        fake.write_text(FAKE_INKSCAPE.format(python=sys.executable, png=make_png().hex()))
+        fake.chmod(0o755)
+        self.env = {"PATH": str(self.bin) + os.pathsep + os.environ["PATH"],
+                    "FAKE_INKSCAPE_LOG": str(self.log)}
+
+    def commit(self, env=None):
+        return self.repo.git("commit", "-q", "-m", "c", check=False, env=env)
+
+    def staged(self):
+        return self.repo.git("diff", "--cached", "--name-only").stdout.split()
+
+    def test_stale_png_exported_then_commit_stops(self):
+        svg = make_svg(COMPLETE)
+        self.repo.write("a.svg", svg)
+        self.repo.add("a.svg")
+        result = self.commit(self.env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("git add a.png", result.stderr)
+        png = self.repo.read("a.png")
+        self.assertEqual(drawings.png_get_text(png, drawings.PNG_FINGERPRINT_KEY),
+                         drawings.fingerprint(svg))
+        self.assertIn("--export-dpi=300", self.log.read_text())
+        self.assertIn("--export-area-page", self.log.read_text())
+        self.assertEqual(self.staged(), ["a.svg"])  # the hook staged nothing
+        self.repo.add("a.png")
+        result = self.commit(self.env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_metadata_failure_exports_nothing(self):
+        self.repo.write("a.svg", make_svg(EMPTY))
+        self.repo.add("a.svg")
+        result = self.commit(self.env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("missing or empty", result.stderr)
+        self.assertIn("Nothing was exported", result.stderr)
+        self.assertFalse((self.repo.path / "a.png").exists())
+        self.assertFalse(self.log.exists())
+
+    def test_missing_inkscape_fails_with_instructions(self):
+        bare = self.tmp / "bare"
+        bare.mkdir()
+        (bare / "python3").symlink_to(sys.executable)
+        (bare / "git").symlink_to(shutil.which("git"))
+        self.repo.write("a.svg", make_svg(COMPLETE))
+        self.repo.add("a.svg")
+        result = self.commit({"PATH": str(bare)})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Inkscape was not found", result.stderr)
+        self.assertIn("Install Inkscape 1.x", result.stderr)
+        self.assertFalse((self.repo.path / "a.png").exists())
+
+    def test_old_inkscape_fails_with_instructions(self):
+        (self.bin / "inkscape").write_text(
+            "#!/bin/sh\necho 'Inkscape 0.92.5 (2060ec1f9f, 2020-04-08)'\n")
+        self.repo.write("a.svg", make_svg(COMPLETE))
+        self.repo.add("a.svg")
+        result = self.commit(self.env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not Inkscape 1.x", result.stderr)
+
+    def test_partial_staging_stops_without_export(self):
+        self.repo.write("a.svg", make_svg(COMPLETE))
+        self.repo.add("a.svg")
+        self.repo.write("a.svg", make_svg(COMPLETE, width=4))
+        result = self.commit(self.env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("stage the rest", result.stderr)
+        self.assertFalse((self.repo.path / "a.png").exists())
+        self.assertFalse(self.log.exists())
+
+    def test_author_file_refused(self):
+        self.repo.write("author.toml", AUTHOR)
+        self.repo.git("add", "-f", "author.toml")
+        result = self.commit(self.env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("author.toml is staged", result.stderr)
+
+
+class InstallHooksTest(TempRepoCase):
+    def run_install(self):
+        shutil.copytree(SCRIPTS, self.repo.path / "scripts", dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        return subprocess.run(["sh", "scripts/install_hooks.sh"], cwd=self.repo.path,
+                              capture_output=True, text=True)
+
+    def test_sets_hooks_path(self):
+        result = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.repo.git("config", "core.hooksPath").stdout.strip(),
+                         "scripts/hooks")
+        self.assertEqual(self.run_install().returncode, 0)  # idempotent
+
+    def test_refuses_other_hooks_path(self):
+        self.repo.git("config", "core.hooksPath", "elsewhere")
+        result = self.run_install()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("elsewhere", result.stderr)
+        self.assertEqual(self.repo.git("config", "core.hooksPath").stdout.strip(), "elsewhere")
+
+
+# --------------------------------------------------------------------------
+# export with the real Inkscape (headless)
+
+def _inkscape_1x():
+    try:
+        drawings.find_inkscape()
+        return True
+    except drawings.DrawingsError:
+        return False
+
+
+@unittest.skipUnless(_inkscape_1x(), "Inkscape 1.x is not installed")
+class ExportTest(TempRepoCase):
+    def png_width(self, data):
+        return struct.unpack(">I", data[16:20])[0]
+
+    def test_export_at_300_dpi_with_fingerprint(self):
+        svg = make_svg(COMPLETE)
+        path = self.repo.write("a.svg", svg)
+        code, _, err = run_quiet(drawings.export, ["a.svg"], cwd=str(self.repo.path))
+        self.assertEqual(code, 0, err)
+        png = self.repo.read("a.png")
+        self.assertEqual(self.png_width(png), round(10 / 25.4 * 300))  # 10 mm page
+        self.assertEqual(drawings.png_get_text(png, drawings.PNG_FINGERPRINT_KEY),
+                         drawings.fingerprint(svg))
+        self.assertEqual(path.read_bytes(), svg)  # the export left the SVG alone
+
+    def test_stored_export_filename_ignored(self):
+        svg = make_svg(COMPLETE).replace(
+            b'id="svg8"', b'id="svg8"\n   inkscape:export-filename="pic.png"\n'
+            b'   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"')
+        self.repo.write("pic_wide.svg", svg)
+        code, _, err = run_quiet(drawings.export, ["pic_wide.svg"], cwd=str(self.repo.path))
+        self.assertEqual(code, 0, err)
+        self.assertTrue((self.repo.path / "pic_wide.png").is_file())
+        self.assertFalse((self.repo.path / "pic.png").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

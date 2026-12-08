@@ -1,0 +1,7 @@
+#!/bin/sh
+# Pre-commit hook for the drawings (installed by scripts/install_hooks.sh).
+# Checks the staged SVGs' metadata and PNGs. Stale PNGs are re-exported with
+# headless Inkscape, then the commit stops so they can be looked at and
+# staged. The hook never stages anything itself.
+top=$(git rev-parse --show-toplevel) || exit 1
+exec python3 "$top/scripts/drawings.py" check --export

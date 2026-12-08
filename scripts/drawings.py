@@ -1,0 +1,798 @@
+#!/usr/bin/env python3
+"""Fill, export and check the drawings' metadata and PNGs.
+
+Subcommands:
+
+  fill [--titles FILE] [SVG...]
+      Write the empty title, creator, rights, date and licence fields into
+      each SVG's <metadata>. Never overwrites a field that has a value.
+      Without SVG arguments, fills every *.svg at the repository root.
+  export SVG...
+      Export <name>.svg to <name>.png (page area, 300 DPI) with headless
+      Inkscape 1.x and store the SVG's fingerprint in the PNG.
+  check [--export] [SVG...]
+      The pre-commit check. Without SVG arguments, checks the staged SVGs.
+      Reads SVGs and PNGs from the index. With --export, re-exports stale
+      PNGs and then stops so they can be staged.
+
+These scripts change SVG metadata only, never shapes, layout or styling.
+Python 3.11+ standard library only.
+"""
+
+import argparse
+import datetime
+import hashlib
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import tomllib
+import xml.etree.ElementTree as ET
+import zlib
+from pathlib import Path
+from xml.sax.saxutils import escape
+
+LICENSE_URL = "https://creativecommons.org/licenses/by-sa/4.0/"
+EXPORT_DPI = 300
+PNG_FINGERPRINT_KEY = "drawings-svg-sha256"
+AUTHOR_FILE = "author.toml"
+
+NS = {
+    "dc": "http://purl.org/dc/elements/1.1/",
+    "cc": "http://creativecommons.org/ns#",
+    "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+}
+DC, CC, RDF = NS["dc"], NS["cc"], NS["rdf"]
+
+# Field order follows Inkscape's metadata editor.
+FIELDS = ("title", "date", "creator", "rights", "license")
+LABELS = {"title": "title", "date": "date", "creator": "creator",
+          "rights": "rights", "license": "licence"}
+QNAMES = {"title": b"dc:title", "date": b"dc:date", "creator": b"dc:creator",
+          "rights": b"dc:rights", "license": b"cc:license"}
+
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+class DrawingsError(Exception):
+    """A refusal or failure, reported to the user without a traceback."""
+
+
+# --------------------------------------------------------------------------
+# git helpers
+
+def git(args, cwd, check=True):
+    result = subprocess.run(["git", *args], cwd=cwd, capture_output=True,
+                            stdin=subprocess.DEVNULL)
+    if check and result.returncode != 0:
+        raise DrawingsError("git %s failed: %s" % (
+            " ".join(args), result.stderr.decode(errors="replace").strip()))
+    return result
+
+
+def repo_root(cwd="."):
+    result = git(["rev-parse", "--show-toplevel"], cwd, check=False)
+    if result.returncode != 0:
+        raise DrawingsError("not inside a git repository: %s" % Path(cwd).resolve())
+    return Path(result.stdout.decode().strip()).resolve()
+
+
+def main_clone_root(cwd="."):
+    """The main clone's root, also from a linked worktree (via the common dir)."""
+    out = git(["rev-parse", "--git-common-dir"], cwd).stdout.decode().strip()
+    return (Path(cwd) / out).resolve().parent
+
+
+def author_path(cwd="."):
+    return main_clone_root(cwd) / AUTHOR_FILE
+
+
+def index_blob(root, path):
+    """The staged content of path, or None if it is not in the index."""
+    result = git(["cat-file", "blob", ":" + path], root, check=False)
+    return result.stdout if result.returncode == 0 else None
+
+
+def head_blob(root, path):
+    result = git(["cat-file", "blob", "HEAD:" + path], root, check=False)
+    return result.stdout if result.returncode == 0 else None
+
+
+def staged_paths(root):
+    """Paths added, copied or modified in the index. --no-renames makes a
+    renamed file show up as added, so it is checked too."""
+    out = git(["diff", "--cached", "--name-only", "--no-renames",
+               "--diff-filter=ACM", "-z"], root).stdout
+    return [p.decode() for p in out.split(b"\0") if p]
+
+
+def first_commit_year(root, rel):
+    """Year of the commit that added the file; this year if not committed."""
+    out = git(["log", "--diff-filter=A", "--follow", "--format=%ad",
+               "--date=format:%Y", "--", rel], root, check=False).stdout
+    lines = out.decode().split()
+    return lines[-1] if lines else str(datetime.date.today().year)
+
+
+def relative_to_root(root, path):
+    p = Path(path).resolve()
+    try:
+        return p.relative_to(root).as_posix()
+    except ValueError:
+        raise DrawingsError("%s is outside the repository %s" % (path, root))
+
+
+# --------------------------------------------------------------------------
+# Markup scanner: locates elements by byte offset so that edits touch only
+# the bytes inside <metadata>. Values are read with ElementTree.
+
+_MARKUP = re.compile(
+    rb"<!--.*?-->"
+    rb"|<!\[CDATA\[.*?\]\]>"
+    rb"|<\?.*?\?>"
+    rb"|<!DOCTYPE(?:[^\[>]|\[.*?\])*>"
+    rb"|<(?P<close>/)?(?P<name>[^\s/>!?]+)"
+    rb"(?:\s+[^\s=/>]+\s*=\s*(?:\"[^\"]*\"|'[^']*'))*\s*(?P<selfclose>/)?>",
+    re.S)
+_XMLNS = re.compile(rb"""\sxmlns:([\w.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+_WS = re.compile(rb"[ \t\r\n]*")
+
+
+class Node:
+    __slots__ = ("qname", "start", "open_end", "end", "self_closing",
+                 "parent", "children")
+
+    def __init__(self, qname, start, open_end, parent, self_closing):
+        self.qname = qname
+        self.start = start          # offset of '<'
+        self.open_end = open_end    # offset after the start tag's '>'
+        self.end = None             # offset after the end tag's '>'
+        self.self_closing = self_closing
+        self.parent = parent
+        self.children = []
+
+    @property
+    def local(self):
+        return self.qname.rpartition(b":")[2]
+
+    def find(self, qname):
+        """First descendant with this qualified name, depth first."""
+        for child in self.children:
+            if child.qname == qname:
+                return child
+            found = child.find(qname)
+            if found is not None:
+                return found
+        return None
+
+
+def scan(data):
+    """Return (root element, its first <metadata> child or None).
+
+    Stops once the metadata element is closed, so its subtree is complete.
+    """
+    root = meta = None
+    stack = []
+    pos = 0
+    while True:
+        i = data.find(b"<", pos)
+        if i < 0:
+            break
+        m = _MARKUP.match(data, i)
+        if m is None:
+            raise DrawingsError("cannot read the markup at byte %d" % i)
+        pos = m.end()
+        qname = m.group("name")
+        if qname is None:
+            continue
+        if m.group("close"):
+            if not stack or stack[-1].qname != qname:
+                raise DrawingsError("unexpected </%s> at byte %d" % (qname.decode(), i))
+            node = stack.pop()
+            node.end = pos
+            if node is meta:
+                return root, meta
+            continue
+        parent = stack[-1] if stack else None
+        node = Node(qname, i, pos, parent, bool(m.group("selfclose")))
+        if parent is not None:
+            parent.children.append(node)
+        elif root is None:
+            root = node
+        else:
+            raise DrawingsError("more than one root element")
+        if meta is None and parent is root and node.local == b"metadata":
+            meta = node
+        if node.self_closing:
+            node.end = pos
+            if node is meta:
+                return root, meta
+        else:
+            stack.append(node)
+    if root is None:
+        raise DrawingsError("no root element")
+    if stack:
+        raise DrawingsError("<%s> is not closed" % stack[-1].qname.decode())
+    return root, meta
+
+
+def fingerprint(data):
+    """sha256 of the SVG bytes without the root's first <metadata> element
+    and the whitespace directly before it. Metadata-only edits keep it."""
+    _, meta = scan(data)
+    if meta is not None:
+        start = meta.start
+        while start > 0 and data[start - 1:start] in (b" ", b"\t", b"\r", b"\n"):
+            start -= 1
+        data = data[:start] + data[meta.end:]
+    return hashlib.sha256(data).hexdigest()
+
+
+# --------------------------------------------------------------------------
+# Reading metadata
+
+def _local(tag):
+    return tag.rpartition("}")[2]
+
+
+def read_fields(data):
+    """Field name -> value ('' when absent, self-closing or whitespace only)."""
+    try:
+        root = ET.fromstring(data)
+    except ET.ParseError as e:
+        raise DrawingsError("not well-formed XML: %s" % e)
+    values = dict.fromkeys(FIELDS, "")
+    meta = next((c for c in root if _local(c.tag) == "metadata"), None)
+    work = meta.find(".//{%s}Work" % CC) if meta is not None else None
+    if work is None:
+        return values
+    for field in ("title", "date", "creator", "rights"):
+        el = work.find("{%s}%s" % (DC, field))
+        if el is not None:
+            values[field] = " ".join("".join(el.itertext()).split())
+    lic = work.find("{%s}license" % CC)
+    if lic is not None:
+        values["license"] = (lic.get("{%s}resource" % RDF) or "").strip()
+    return values
+
+
+def metadata_problems(data):
+    try:
+        values = read_fields(data)
+    except DrawingsError as e:
+        return [str(e)]
+    problems = []
+    empty = [LABELS[f] for f in FIELDS if not values[f]]
+    if empty:
+        problems.append("missing or empty: " + ", ".join(empty))
+    if values["license"] and values["license"] != LICENSE_URL:
+        problems.append("licence is %s, must be %s" % (values["license"], LICENSE_URL))
+    return problems
+
+
+# --------------------------------------------------------------------------
+# Writing metadata (text insertion inside <metadata> only)
+
+def _indent(data, node):
+    line_start = data.rfind(b"\n", 0, node.start) + 1
+    prefix = data[line_start:node.start]
+    return prefix if prefix.strip(b" \t") == b"" else b""
+
+
+def _field_xml(field, value, indent):
+    inner = indent + b"  "
+    if field in ("creator", "rights"):
+        q = QNAMES[field]
+        return (b"<" + q + b">\n" + inner + b"<cc:Agent>\n" + inner + b"  <dc:title>"
+                + value + b"</dc:title>\n" + inner + b"</cc:Agent>\n" + indent
+                + b"</" + q + b">")
+    if field == "license":
+        return b"<cc:license\n" + indent + b'   rdf:resource="' + value + b'" />'
+    q = QNAMES[field]
+    return b"<" + q + b">" + value + b"</" + q + b">"
+
+
+def _work_xml(indent, values):
+    inner = indent + b"  "
+    children = [b"<dc:format>image/svg+xml</dc:format>",
+                b"<dc:type\n" + inner
+                + b'   rdf:resource="http://purl.org/dc/dcmitype/StillImage" />']
+    children += [_field_xml(f, values[f], inner) for f in FIELDS if f in values]
+    return (b"<cc:Work\n" + indent + b'   rdf:about="">'
+            + b"".join(b"\n" + inner + c for c in children)
+            + b"\n" + indent + b"</cc:Work>")
+
+
+def _rdf_xml(indent, values):
+    inner = indent + b"  "
+    return (b"<rdf:RDF>\n" + inner + _work_xml(inner, values)
+            + b"\n" + indent + b"</rdf:RDF>")
+
+
+def _insert_children(data, node, children):
+    """One edit adding children at the end of node's content."""
+    indent = _indent(data, node)
+    inner = indent + b"  "
+    body = b"".join(b"\n" + inner + c for c in children)
+    if node.self_closing:
+        cut = data.rfind(b"/", node.start, node.open_end)
+        while data[cut - 1:cut] in (b" ", b"\t", b"\r", b"\n"):
+            cut -= 1
+        return (cut, node.open_end,
+                b">" + body + b"\n" + indent + b"</" + node.qname + b">")
+    pos = node.children[-1].end if node.children else node.open_end
+    return (pos, pos, body)
+
+
+def _bindings(data, node):
+    """Prefix -> namespace URI in scope at node (from the xmlns:* attributes)."""
+    chain = []
+    while node is not None:
+        chain.append(node)
+        node = node.parent
+    bound = {}
+    for n in reversed(chain):
+        for m in _XMLNS.finditer(data, n.start, n.open_end):
+            value = m.group(2) if m.group(2) is not None else m.group(3)
+            bound[m.group(1).decode()] = value.decode()
+    return bound
+
+
+def _missing_declarations(data, node):
+    bound = _bindings(data, node)
+    decls = b""
+    for prefix, uri in NS.items():
+        if prefix not in bound:
+            decls += b' xmlns:%s="%s"' % (prefix.encode(), uri.encode())
+        elif bound[prefix] != uri:
+            raise DrawingsError(
+                "prefix %s: is bound to %s, expected %s; fill cannot write "
+                "the metadata safely" % (prefix, bound[prefix], uri))
+    return decls
+
+
+def _apply(data, edits):
+    # Apply from the end; for equal starts the replacement goes first.
+    for start, end, text in sorted(edits, key=lambda e: (e[0], e[1]), reverse=True):
+        data = data[:start] + text + data[end:]
+    return data
+
+
+def fill_bytes(data, values):
+    """Return data with the given (empty) fields written into <metadata>.
+
+    values maps field -> text. The result is verified: the fingerprint
+    (everything outside <metadata>) is unchanged, it parses, the filled
+    fields read back and no other field changed. Otherwise DrawingsError.
+    """
+    before = read_fields(data)
+    encoded = {f: escape(v, {'"': "&quot;"}).encode("utf-8") for f, v in values.items()}
+    root, meta = scan(data)
+    if root.self_closing:
+        raise DrawingsError("the <svg> element is empty")
+    edits = []
+    if meta is None:
+        decls = _missing_declarations(data, root)
+        ws = _WS.match(data, root.open_end).group()
+        indent = ws.rpartition(b"\n")[2] if b"\n" in ws else b"  "
+        inner = indent + b"  "
+        block = (b"<metadata" + decls + b">\n" + inner + _rdf_xml(inner, encoded)
+                 + b"\n" + indent + b"</metadata>")
+        edits.append((root.open_end, root.open_end, b"\n" + indent + block))
+    else:
+        decls = _missing_declarations(data, meta)
+        if decls:
+            name_end = meta.start + 1 + len(meta.qname)
+            edits.append((name_end, name_end, decls))
+        work = meta.find(b"cc:Work")
+        if work is None:
+            rdf = meta.find(b"rdf:RDF")
+            target = rdf if rdf is not None else meta
+            child_indent = _indent(data, target) + b"  "
+            child = (_work_xml(child_indent, encoded) if rdf is not None
+                     else _rdf_xml(child_indent, encoded))
+            edits.append(_insert_children(data, target, [child]))
+        else:
+            append = []
+            for field in FIELDS:
+                if field not in encoded:
+                    continue
+                existing = next((c for c in work.children
+                                 if c.qname == QNAMES[field]), None)
+                if existing is not None:
+                    edits.append((existing.start, existing.end,
+                                  _field_xml(field, encoded[field],
+                                             _indent(data, existing))))
+                else:
+                    append.append(field)
+            if append:
+                inner = _indent(data, work) + b"  "
+                edits.append(_insert_children(
+                    data, work, [_field_xml(f, encoded[f], inner) for f in append]))
+    new = _apply(data, edits)
+
+    if fingerprint(new) != fingerprint(data):
+        raise DrawingsError("internal check failed: bytes outside <metadata> "
+                            "would change; nothing written")
+    after = read_fields(new)
+    for field in FIELDS:
+        expected = " ".join(values[field].split()) if field in values else before[field]
+        if after[field] != expected:
+            raise DrawingsError("internal check failed: %s reads back as %r, "
+                                "expected %r; nothing written"
+                                % (LABELS[field], after[field], expected))
+    return new
+
+
+# --------------------------------------------------------------------------
+# Author and titles files
+
+AUTHOR_HELP = """\
+fill needs the author file to write the creator and rights fields:
+  {path}
+Create it at the root of the main clone (it is gitignored; never commit it):
+
+    creator = "Your Name"
+    rights  = "Copyright Your Name"
+
+Both fields are required. Leave the year out of rights: each drawing's year
+goes into its own date field."""
+
+
+def load_author(cwd="."):
+    path = author_path(cwd)
+    if not path.is_file():
+        raise DrawingsError("author file not found\n" + AUTHOR_HELP.format(path=path))
+    try:
+        doc = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
+        raise DrawingsError("cannot read %s: %s\n%s" % (path, e, AUTHOR_HELP.format(path=path)))
+    for key in ("creator", "rights"):
+        if not isinstance(doc.get(key), str) or not doc[key].strip():
+            raise DrawingsError("%s: '%s' is missing or empty\n%s"
+                                % (path, key, AUTHOR_HELP.format(path=path)))
+    return {"creator": doc["creator"].strip(), "rights": doc["rights"].strip()}
+
+
+def load_titles(path, root):
+    """Read the titles file. Every key must name an SVG present in the
+    working tree (path from the repository root); every title must be
+    non-empty text. Entries for drawings not being filled are ignored."""
+    try:
+        doc = tomllib.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
+        raise DrawingsError("cannot read titles file %s: %s" % (path, e))
+    titles = doc.get("titles")
+    if not isinstance(titles, dict):
+        raise DrawingsError('titles file %s needs a [titles] table: "name.svg" = "Title"' % path)
+    errors = []
+    for key, value in titles.items():
+        if not key.lower().endswith(".svg") or not (root / key).is_file():
+            errors.append("  %s: no such SVG in %s" % (key, root))
+        elif not isinstance(value, str) or not value.strip():
+            errors.append("  %s: the title is empty" % key)
+    if errors:
+        raise DrawingsError("titles file %s has errors; nothing written:\n%s"
+                            % (path, "\n".join(errors)))
+    return {k: v.strip() for k, v in titles.items()}
+
+
+# --------------------------------------------------------------------------
+# fill
+
+def fill(files=(), titles_path=None, cwd="."):
+    root = repo_root(cwd)
+    titles = load_titles(Path(cwd, titles_path), root) if titles_path else None
+    if files:
+        paths = [Path(cwd, f).resolve() for f in files]
+    else:
+        paths = sorted(root.glob("*.svg"))
+    plans = []
+    missing_titles = []
+    need_author = False
+    for path in paths:
+        rel = relative_to_root(root, path)
+        if not rel.lower().endswith(".svg"):
+            raise DrawingsError("%s is not an SVG" % rel)
+        data = path.read_bytes()
+        current = read_fields(data)
+        needed = [f for f in FIELDS if not current[f]]
+        if "title" in needed and (titles is None or rel not in titles):
+            missing_titles.append(rel)
+        elif "title" not in needed and titles and rel in titles:
+            note = "" if titles[rel] == current["title"] else (
+                " (it differs from the existing title %r)" % current["title"])
+            print("%s: has a title; the titles-file entry is ignored%s" % (rel, note))
+        if "creator" in needed or "rights" in needed:
+            need_author = True
+        plans.append((path, rel, data, needed))
+    if missing_titles:
+        raise DrawingsError(
+            "no title for these drawings; nothing written:\n  %s\n"
+            "Give their titles in a titles file passed with --titles:\n\n"
+            "    [titles]\n    \"%s\" = \"Title of the drawing\""
+            % ("\n  ".join(missing_titles), missing_titles[0]))
+    author = load_author(cwd) if need_author else {}
+
+    writes = []
+    for path, rel, data, needed in plans:
+        if not needed:
+            print("%s: complete, unchanged" % rel)
+            continue
+        values = {}
+        for field in needed:
+            if field == "title":
+                values[field] = titles[rel]
+            elif field in ("creator", "rights"):
+                values[field] = author[field]
+            elif field == "date":
+                values[field] = first_commit_year(root, rel)
+            else:
+                values[field] = LICENSE_URL
+        try:
+            writes.append((path, rel, fill_bytes(data, values), needed))
+        except DrawingsError as e:
+            raise DrawingsError("%s: %s" % (rel, e))
+    for path, rel, new, needed in writes:
+        tmp = path.with_name("." + path.name + ".fill-tmp")
+        tmp.write_bytes(new)
+        shutil.copymode(path, tmp)
+        os.replace(tmp, path)
+        print("%s: filled %s" % (rel, ", ".join(LABELS[f] for f in needed)))
+    return 0
+
+
+# --------------------------------------------------------------------------
+# PNG fingerprint chunk
+
+def png_chunks(data):
+    """Yield (type, start, end) for each chunk; end is after the CRC."""
+    if not data.startswith(PNG_SIGNATURE):
+        raise DrawingsError("not a PNG file")
+    pos = len(PNG_SIGNATURE)
+    while pos < len(data):
+        if pos + 8 > len(data):
+            raise DrawingsError("truncated PNG")
+        length, ctype = struct.unpack(">I4s", data[pos:pos + 8])
+        end = pos + 12 + length
+        if end > len(data):
+            raise DrawingsError("truncated PNG")
+        yield ctype, pos, end
+        pos = end
+        if ctype == b"IEND":
+            return
+
+
+def _chunk(ctype, body):
+    return (struct.pack(">I", len(body)) + ctype + body
+            + struct.pack(">I", zlib.crc32(ctype + body) & 0xFFFFFFFF))
+
+
+def png_get_text(data, key):
+    want = key.encode("latin-1")
+    for ctype, start, end in png_chunks(data):
+        if ctype == b"tEXt":
+            k, _, v = data[start + 8:end - 4].partition(b"\0")
+            if k == want:
+                return v.decode("latin-1")
+    return None
+
+
+def png_set_text(data, key, value):
+    """Return data with one tEXt chunk key=value placed before the first IDAT
+    (replacing any existing chunk with that key)."""
+    want = key.encode("latin-1")
+    out = [PNG_SIGNATURE]
+    inserted = False
+    for ctype, start, end in png_chunks(data):
+        if ctype == b"tEXt" and data[start + 8:end - 4].partition(b"\0")[0] == want:
+            continue
+        if ctype == b"IDAT" and not inserted:
+            out.append(_chunk(b"tEXt", want + b"\0" + value.encode("latin-1")))
+            inserted = True
+        out.append(data[start:end])
+    if not inserted:
+        raise DrawingsError("PNG has no image data")
+    return b"".join(out)
+
+
+# --------------------------------------------------------------------------
+# export
+
+INKSCAPE_HELP = """\
+{problem}
+Exporting PNGs needs Inkscape 1.x on PATH (its command line runs headless,
+no window). Install Inkscape 1.x, or run
+  python3 scripts/drawings.py export <name>.svg
+on a machine that has it, and stage the PNGs it writes."""
+
+
+def find_inkscape():
+    exe = shutil.which("inkscape")
+    if exe is None:
+        raise DrawingsError(INKSCAPE_HELP.format(problem="Inkscape was not found on PATH."))
+    try:
+        result = subprocess.run([exe, "--version"], capture_output=True, text=True,
+                                stdin=subprocess.DEVNULL, timeout=300)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise DrawingsError(INKSCAPE_HELP.format(problem="Cannot run %s: %s" % (exe, e)))
+    m = re.search(r"Inkscape (\d+)\.(\d+)", result.stdout + result.stderr)
+    if not m or m.group(1) != "1":
+        found = m.group(0) if m else "an unknown version"
+        raise DrawingsError(INKSCAPE_HELP.format(
+            problem="%s is %s, not Inkscape 1.x." % (exe, found)))
+    return exe
+
+
+def export_png(svg, exe):
+    """Export svg to <name>.png beside it, with the fingerprint chunk."""
+    svg = Path(svg)
+    data = svg.read_bytes()
+    png = svg.with_suffix(".png")
+    with tempfile.TemporaryDirectory() as tmpdir:
+        out = Path(tmpdir) / "export.png"
+        result = subprocess.run(
+            [exe, "--export-type=png", "--export-filename=%s" % out,
+             "--export-dpi=%d" % EXPORT_DPI, "--export-area-page", str(svg)],
+            capture_output=True, stdin=subprocess.DEVNULL, timeout=600)
+        if result.returncode != 0 or not out.is_file():
+            raise DrawingsError("Inkscape could not export %s:\n%s" % (
+                svg, result.stderr.decode(errors="replace").strip()))
+        exported = out.read_bytes()
+    if svg.read_bytes() != data:
+        raise DrawingsError("%s changed during the export; export it again" % svg)
+    png.write_bytes(png_set_text(exported, PNG_FINGERPRINT_KEY, fingerprint(data)))
+    return png
+
+
+def export(files, cwd="."):
+    exe = find_inkscape()
+    for f in files:
+        path = Path(cwd, f)
+        if path.suffix.lower() != ".svg" or not path.is_file():
+            raise DrawingsError("%s is not an SVG file" % f)
+        png = export_png(path, exe)
+        print("exported %s" % png)
+    return 0
+
+
+# --------------------------------------------------------------------------
+# check
+
+def png_state(root, svg_rel, svg_data):
+    """(state, reason): state is 'fresh', 'kept' or 'stale'. The PNG is
+    read from the index."""
+    png_rel = svg_rel[:-4] + ".png"
+    png = index_blob(root, png_rel)
+    if png is None:
+        return "stale", "%s is missing" % png_rel
+    try:
+        stored = png_get_text(png, PNG_FINGERPRINT_KEY)
+    except DrawingsError as e:
+        return "stale", "%s: %s" % (png_rel, e)
+    current = fingerprint(svg_data)
+    if stored is not None:
+        if stored == current:
+            return "fresh", ""
+        return "stale", "%s was exported from a different version of the drawing" % png_rel
+    head_svg = head_blob(root, svg_rel)
+    if head_svg is not None:
+        try:
+            if fingerprint(head_svg) == current:
+                return "kept", ""
+        except DrawingsError:
+            pass
+    return "stale", "%s has no fingerprint and the drawing is new or changed" % png_rel
+
+
+def check(files=(), export_stale=False, cwd="."):
+    root = repo_root(cwd)
+    staged = staged_paths(root)
+    problems = []
+    if AUTHOR_FILE in staged:
+        problems.append("%s is staged; it is private to this clone and must "
+                        "never be committed. Unstage it: git restore --staged %s"
+                        % (AUTHOR_FILE, AUTHOR_FILE))
+    if files:
+        svgs = [relative_to_root(root, Path(cwd, f)) for f in files]
+    else:
+        svgs = [p for p in staged if p.lower().endswith(".svg")]
+
+    stale = []
+    metadata_failed = []
+    for rel in svgs:
+        data = index_blob(root, rel)
+        if data is None:
+            problems.append("%s: not in the index" % rel)
+            continue
+        issues = metadata_problems(data)
+        if issues:
+            metadata_failed.append(rel)
+            problems.extend("%s: %s" % (rel, i) for i in issues)
+            continue
+        state, reason = png_state(root, rel, data)
+        if state == "stale":
+            stale.append((rel, reason))
+
+    if problems:
+        print("Drawings check failed:", file=sys.stderr)
+        for p in problems:
+            print("  " + p, file=sys.stderr)
+        if metadata_failed:
+            print("Fix the metadata with\n"
+                  "  python3 scripts/drawings.py fill --titles <titles.toml> %s\n"
+                  "(creator and rights come from %s; see README.md), or set the\n"
+                  "fields in Inkscape (File > Document Properties > Metadata).\n"
+                  "fill never overwrites a field, so a wrong licence must be\n"
+                  "corrected by hand. Nothing was exported."
+                  % (" ".join(metadata_failed), author_path(root)), file=sys.stderr)
+        return 1
+    if not stale:
+        return 0
+
+    if not export_stale:
+        print("PNGs out of date:", file=sys.stderr)
+        for rel, reason in stale:
+            print("  " + reason, file=sys.stderr)
+        print("Export them with\n  python3 scripts/drawings.py export %s"
+              % " ".join(rel for rel, _ in stale), file=sys.stderr)
+        return 1
+
+    partial = [rel for rel, _ in stale
+               if not (root / rel).is_file()
+               or (root / rel).read_bytes() != index_blob(root, rel)]
+    if partial:
+        print("These drawings differ between the working tree and the index:\n  %s\n"
+              "The export reads the file on disk, so stage the rest of the "
+              "change (git add) or stash it, then commit again. Nothing was "
+              "exported." % "\n  ".join(partial), file=sys.stderr)
+        return 1
+    try:
+        exe = find_inkscape()
+    except DrawingsError as e:
+        print("PNGs out of date:\n  %s\n%s"
+              % ("\n  ".join(r for _, r in stale), e), file=sys.stderr)
+        return 1
+    pngs = []
+    for rel, _ in stale:
+        export_png(root / rel, exe)
+        pngs.append(rel[:-4] + ".png")
+    print("Exported %d PNG(s) for the staged drawings. Look at them, stage them\n"
+          "and commit again:\n  git add %s" % (len(pngs), " ".join(pngs)),
+          file=sys.stderr)
+    return 1
+
+
+# --------------------------------------------------------------------------
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        prog="drawings.py",
+        description="Fill SVG metadata, export PNGs and check them before a commit.")
+    sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("fill", help="write empty metadata fields into SVGs")
+    p.add_argument("--titles", help="TOML file with a [titles] table: \"name.svg\" = \"Title\"")
+    p.add_argument("files", nargs="*", help="SVGs (default: every *.svg at the repository root)")
+    p = sub.add_parser("export", help="export SVGs to PNGs at 300 DPI with Inkscape")
+    p.add_argument("files", nargs="+", help="SVGs to export")
+    p = sub.add_parser("check", help="check staged SVGs' metadata and PNGs")
+    p.add_argument("--export", action="store_true",
+                   help="re-export stale PNGs (then stop, so they can be staged)")
+    p.add_argument("files", nargs="*", help="SVGs to check (default: the staged ones)")
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "fill":
+            return fill(args.files, args.titles)
+        if args.command == "export":
+            return export(args.files)
+        return check(args.files, args.export)
+    except DrawingsError as e:
+        print("drawings.py: %s" % e, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
