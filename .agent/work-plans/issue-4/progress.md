@@ -774,3 +774,21 @@ Dropped as not defects or too unlikely to matter:
 
 ### Findings
 - [ ] No issues found. LGTM.
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-08 13:45 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Dispatch**: resumed (agent a37f3981624745fa8, resume 1 of 3)
+**Reviews-read**: none
+
+**PR**: #5 at `db9affd`
+**Sources**: 1 (Local Review @ `db9affd`; no GitHub reviews or comments; no CI)
+**Cross-source confirmations**: 0
+**CI**: none
+
+Triage of the PR-mode Local Review at `db9affd` (approved, 0 must-fix, 0 suggestions). The PR has no GitHub reviews, inline comments or conversation comments, and the repository has no CI by the owner's decision. The one open finding from the previous round (Integrated Review at `b59acc4`: `staged_paths` decoding staged names strictly) was fixed in b0ff5d0, as the owner decided at the findings checkpoint ("Fix it, then merge"). `staged_paths` (`scripts/drawings.py:121`) and the checkout-path reads (the new `_git_path`, `:82`) now use `os.fsdecode`. I re-ran this triage's earlier reproduction against the new code: with `\xff.txt` staged in a scratch repo, `drawings.py check` exits 0 with no traceback. Every earlier Local Review (98dee72 through b59acc4) is stale and has been ruled on at its Checkpoint. Nothing remains open.
+
+### Findings
+
+### False positives
