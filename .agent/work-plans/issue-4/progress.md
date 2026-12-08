@@ -446,3 +446,22 @@ Owner's answer at the findings checkpoint (Integrated Review bee1346, one open s
 ### Checks
 - `python3 -m unittest discover -s tests`: `Ran 94 tests in 3.760s` / `OK` (no skips)
 - No drawing SVG or PNG, author.toml or titles file touched.
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-08 12:31 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #5 at `4035cee`
+**Depth**: Deep (reason: whole-PR diff, 29 files, over 14,000 lines changed; fix-round re-review classified on the whole diff)
+**Must-fix**: 0 | **Suggestions**: 3
+
+Re-review after the fix in 0e72569, which makes fill fill a field that holds only whitespace written as character references (`&#x20;`, `&#xA0;`), as check reads it. The fix is correct for UTF-8 drawings: fill and check agree on about 30 inputs the adversarial reviewer tried, with no traceback and no content lost, and the new tests kill the plausible mutants. Checks: `python3 -m unittest discover -s tests` ran 94 tests OK. `drawings.py check *.svg` exits 0. `sh -n` passes on both shell scripts (shellcheck is not installed). flake8 E/W/F shows only test-file E501/E741 (no project linter config; not listed). No GitHub reviews, comments or CI checks on the PR.
+
+Specialists: a fresh Claude adversarial subagent on 0e72569 with the full files; Gemini on the full PR diff (complete); Codex on the code diff since b14927a (complete). Dropped as already judged in round 3 or exotic and safely refused: Codex's hooksPath worktree scope, the predictable `.fill-tmp`, `r:resource` under a second RDF prefix, PNG chunk validation; Gemini's titles-key normalisation, non-standard prefixes, non-atomic PNG write, `.SVG` glob case, the fill hint after a parse error, multi-valued hooksPath.
+
+### Findings
+- [ ] (suggestion) fill and check still disagree in two cases. A drawing that declares a non-UTF-8 encoding with a literal no-break-space byte in a field, and an internal-DTD entity that expands to whitespace (`<!ENTITY sp " ">`, `&sp;`). check calls the field empty and asks for fill; fill refuses ("does not read as empty"). Nothing is written. No drawing in the repo uses either. Found by the adversarial reviewer and Codex — `scripts/drawings.py:340`, `:373`
+- [ ] (suggestion) When the hook exports a stale PNG it overwrites the working-tree PNG even if that file has unstaged changes; the "differs from the index" guard covers only the SVG. Found by Codex — `scripts/drawings.py:892`, `:781`
+- [ ] (suggestion) `first_commit_year` passes the drawing name to `git log` as a pathspec, so a glob character changes the date fill writes. Reproduced: for `a[1].svg` it returned the year `a1.svg` was added (2019, not 2026). `git --literal-pathspecs` fixes it, as in the git add hint. Found by Gemini — `scripts/drawings.py:120`
