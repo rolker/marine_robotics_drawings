@@ -496,3 +496,26 @@ No GitHub reviews, conversation comments or CI checks on the pushed head 4035cee
 **Decision**: address
 
 Owner's answer at the findings checkpoint (Integrated Review d38a69b, three open suggestions S1-S3): "Fix all three". In the dialog: F2 = S3 (first_commit_year pathspec; use git --literal-pathspecs), F3 = S2 (the hook's export must not overwrite a PNG with unstaged changes; stop with a message instead), F4 = S1 (fill and check must agree for a non-UTF-8 drawing with a raw no-break space and for an internal-DTD entity expanding to whitespace).
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-08 12:55 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Dispatch**: resumed (agent a5277e33946db04db, resume 3 of 3)
+
+**PR**: #5 at `da659f9`
+**Addressed**: Integrated Review at `02bcac5` (2026-12-08 12:31 -05:00)
+**Commits**: `1c0b619`, `ad8fe4a`, `da659f9`
+
+### Actions
+- [x] (S1) fill and check now agree on a non-UTF-8 drawing with a raw no-break space and on an internal-DTD entity that expands to whitespace. `_blank_node` replaces `_blank_text`: it parses the whole document (a copy with a marker attribute on the field), so the declared encoding and DTD apply exactly as in `read_fields`. Values are written in the drawing's declared encoding (`document_encoding`, ASCII-compatible encodings only; unrepresentable characters become character references), so a non-ASCII title lands correctly in an ISO-8859-1 drawing. An unknown encoding is a message, not a LookupError traceback, in both fill and check. Nothing outside `<metadata>` changes (fingerprint asserted). 6 tests; 4 fail or error on the previous code — `scripts/drawings.py` (`_blank_node`, `document_encoding`, `fill_bytes`, `read_fields`)
+- [x] (S2) The hook's export no longer overwrites a working-tree PNG that differs from the index or is untracked. It stops, lists those PNGs and exports nothing. A PNG already exported from the staged drawing but not staged is listed with the `git --literal-pathspecs add --` command instead. README hook step updated. 3 hook tests; all fail on the previous code — `scripts/drawings.py` (`unstaged_pngs`, `check`)
+- [x] (S3) `first_commit_year` runs `git --literal-pathspecs log`, so `a[1].svg` gets its own year rather than `a1.svg`'s. 1 test; fails on the previous code — `scripts/drawings.py:118-124`
+
+### Notes
+- `--follow` also links a new file to an existing one with similar content (copy detection), so a drawing that starts as a near-copy of another takes the other's first-commit year. This is not a pathspec issue and was not changed; the S3 test uses unrelated content.
+
+### Checks
+- `python3 -m unittest discover -s tests`: `Ran 104 tests in 3.970s` / `OK` (no skips)
+- `python3 scripts/drawings.py check *.svg`: exit 0
+- No drawing SVG or PNG, author.toml or titles file touched.
