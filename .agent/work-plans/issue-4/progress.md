@@ -465,3 +465,24 @@ Specialists: a fresh Claude adversarial subagent on 0e72569 with the full files;
 - [ ] (suggestion) fill and check still disagree in two cases. A drawing that declares a non-UTF-8 encoding with a literal no-break-space byte in a field, and an internal-DTD entity that expands to whitespace (`<!ENTITY sp " ">`, `&sp;`). check calls the field empty and asks for fill; fill refuses ("does not read as empty"). Nothing is written. No drawing in the repo uses either. Found by the adversarial reviewer and Codex — `scripts/drawings.py:340`, `:373`
 - [ ] (suggestion) When the hook exports a stale PNG it overwrites the working-tree PNG even if that file has unstaged changes; the "differs from the index" guard covers only the SVG. Found by Codex — `scripts/drawings.py:892`, `:781`
 - [ ] (suggestion) `first_commit_year` passes the drawing name to `git log` as a pathspec, so a glob character changes the date fill writes. Reproduced: for `a[1].svg` it returned the year `a1.svg` was added (2019, not 2026). `git --literal-pathspecs` fixes it, as in the git add hint. Found by Gemini — `scripts/drawings.py:120`
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-08 12:31 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Dispatch**: resumed (agent a42f84cd009b4d283, resume 1 of 3)
+**Reviews-read**: none
+
+**PR**: #5 at `02bcac5`
+**Sources**: 1 (Local Review @ `4035cee`, covers 02bcac5 via bookkeeping); no GitHub reviews or conversation comments
+**Cross-source confirmations**: 0
+**CI**: none
+
+No GitHub reviews, conversation comments or CI checks on the pushed head 4035cee (the repo has no CI, by the owner's decision). The only live source is the PR-mode Local Review at 4035cee: approved, 0 must-fix, 3 suggestions. All three were checked against the code at head and are valid; none is must-fix. F1 from the previous Integrated Review (bee1346) was fixed in 0e72569, and that review confirmed the fix. The round-3 pre-push entry (6fa2c71) and the round-2 entry (98dee72) are stale. Their open boxes were ruled on in bee1346 and the publish Checkpoint, so they are not listed again here.
+
+### Findings
+- [ ] (suggestion, Local Review @ `4035cee` covers 02bcac5 via bookkeeping) fill and check still disagree on two inputs: a non-UTF-8 drawing with a literal no-break-space byte in a field, and an internal-DTD entity that expands to whitespace (`&sp;`). `_blank_text` parses `<x>` + raw without the document's encoding or DTD, so it returns False. check then asks for fill, and fill refuses ("does not read as empty"). Nothing is written, and no drawing in the repo uses either form — `scripts/drawings.py:340`, `:373`
+- [ ] (suggestion, Local Review @ `4035cee` covers 02bcac5 via bookkeeping) When the hook exports stale PNGs, the `partial` guard compares only the SVG (`rel`) with the index. A working-tree PNG with unstaged changes is overwritten by `png.write_bytes` without a warning. Extend the guard to the PNG, or refuse when the PNG differs from the index — `scripts/drawings.py:892`, `:781`
+- [ ] (suggestion, Local Review @ `4035cee` covers 02bcac5 via bookkeeping) `first_commit_year` passes the drawing name to `git log` as a pathspec, so a glob character (`a[1].svg`) can match another file's history and change the date fill writes. Use `git --literal-pathspecs log`, as the git add hint does — `scripts/drawings.py:120`
+
+### False positives
