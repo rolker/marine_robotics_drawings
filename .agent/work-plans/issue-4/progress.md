@@ -656,3 +656,23 @@ No GitHub reviews, conversation comments or CI checks on the pushed head af2e74b
 Owner's answers at the findings checkpoint (Integrated Review a3df0ab, two open suggestions):
 - S1 (dialog F8), "Keep current rule": the broader overwrite rule (any unstaged PNG with a well-formed fingerprint not matching another tracked drawing) is accepted as built, with the README's hand-edit caveat. No tighter byte-record rule. The fix pass closes this box as decided by the owner, with no code change.
 - S2 (dialog F9), "Fix it, then merge": the UnicodeDecodeError traceback in other_drawings_fingerprints / scan is fixed, with a test.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-08 13:25 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Dispatch**: resumed (agent a08d529b236a998cf, resume 1 of 3)
+
+**PR**: #5 at `812b360`
+**Addressed**: Integrated Review at `a5ddbb0` (2026-12-08 13:23 -05:00)
+**Commits**: 0d5914d, 812b360
+
+### Actions
+- [x] S1: overwrite rule for an unstaged PNG holding an earlier export's fingerprint — `scripts/drawings.py:906-949`, `:1043` (deferred: owner kept the current rule at the findings checkpoint, 2026-12-08 13:24, "Keep current rule"; no code change; box closed in 812b360)
+- [x] S2: no traceback from non-UTF-8 bytes on the other-drawings lookup. scan's messages now decode tag names with replacement (new helper `_text`), so scan raises DrawingsError and other_drawings_fingerprints skips that drawing (chosen: skip it, since a drawing that cannot be scanned cannot match a fingerprint). Checked every other strict decode on scan's paths: fill's namespace check `_bindings` also raised UnicodeDecodeError (a non-ASCII xmlns value in an ISO-8859-1 drawing) and now uses `_text`; the lookup's `git ls-files` names now use os.fsdecode (a non-UTF-8 tracked name raised); the qname decodes in `_set_content` and the refusal messages now use `_text` too. Tests that fail on the old code: test_bad_bytes_in_tag_name_raise_drawings_error, test_non_ascii_namespace_in_non_utf8_drawing_refuses, test_unreadable_other_drawing_is_skipped, test_tracked_file_name_not_utf8_is_handled — `scripts/drawings.py:900`, `:205`, `:230` (0d5914d)
+
+### Checks
+- `python3 -m unittest discover -s tests`: "Ran 118 tests in 5.944s" / "OK" (no skips).
+
+### Noted, not changed
+- `staged_paths` (`scripts/drawings.py:115`) still decodes staged names strictly, so staging a file whose name is not UTF-8 would stop the hook with a traceback. That path existed before this PR and is outside this finding.
