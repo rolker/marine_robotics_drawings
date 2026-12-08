@@ -429,3 +429,20 @@ No GitHub reviews, conversation comments or CI checks on the head (the repo has 
 **Decision**: address
 
 Owner's answer at the findings checkpoint (Integrated Review bee1346, one open suggestion): "Fix F1 first". F1: scripts/drawings.py:355, a field holding only a character reference such as <dc:title>&#x20;</dc:title> is refused by fill (safely, nothing written) but the message wrongly says it "holds a comment, processing instruction or CDATA".
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-08 12:24 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Dispatch**: resumed (agent a5277e33946db04db, resume 2 of 3)
+
+**PR**: #5 at `0e72569`
+**Addressed**: Integrated Review at `ce5c9bd` (2026-12-08 12:16 -05:00)
+**Commits**: `0e72569`
+
+### Actions
+- [x] (suggestion, F1) A field whose only content is a character reference was refused with the wrong "comment, processing instruction or CDATA" message. Decision: make fill read the field exactly as check does. check (`read_fields`) parses the XML, so `&#x20;`, `&#9;`, `&#10;`, `&#13;`, `&#xA0;` or a literal no-break space read as an empty field, and the hook tells the owner to run fill. Refusing these would leave the owner stuck: check says to run fill, and fill refuses. So fill now decodes the content (`_blank_text`) and fills it, as it does literal whitespace. A reference to any other character (`&amp;`, `&#65;`, `&lt;`) is content to both, so fill leaves the field unchanged. A reference beside a comment is still refused with the markup message. An "unexpected text" branch with an accurate message stays as a safety net. README updated. 3 tests, the first walking 10 cases and asserting that fill and check agree; 8 FillTest failures against the previous code — `scripts/drawings.py` (`_blank_text`, `_set_content`)
+
+### Checks
+- `python3 -m unittest discover -s tests`: `Ran 94 tests in 3.760s` / `OK` (no skips)
+- No drawing SVG or PNG, author.toml or titles file touched.
