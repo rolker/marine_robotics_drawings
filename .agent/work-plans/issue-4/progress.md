@@ -869,3 +869,31 @@ Dropped as not defects or too unlikely to matter:
 
 ### Findings
 - [ ] No issues found. LGTM.
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-08 14:03 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Dispatch**: resumed (agent a37f3981624745fa8, resume 2 of 3)
+**Reviews-read**: none
+
+**PR**: #5 at `25b5304`
+**Sources**: 1 (Local Review @ `25b5304`; no GitHub reviews or comments; no CI)
+**Cross-source confirmations**: 0
+**CI**: none
+
+This triage covers two reviews. The first is the cold-read Local Review at `2420ccc`: changes-requested, with one must-fix (M1) and five suggestions (S1–S5). The second is the PR-mode Local Review at `25b5304`, which re-reviewed the fixes: approved, with nothing open.
+
+How each finding was closed:
+- **M1** (CRLF partial staging and fingerprint): fixed in 371a4dd.
+- **S1** (installer silently disabling existing hooks): fixed in be57264.
+- **S2** (a staged PNG edit replaced on disk): fixed in 48ee756.
+- **S3** (in-place PNG write): fixed in 70e90a9.
+- **S4** (a padded licence URL passing): fixed in df8085f.
+- **S5** (tracing-photo layers removed): closed with no change, because the owner asked for it on 2026-12-08.
+
+The re-review at `25b5304` checked each fix, with scratch-repo reproductions for M1 and S1. The PR has no GitHub reviews, inline comments or conversation comments, and the repository has no CI by the owner's decision. All earlier Local Reviews (98dee72 through b59acc4) are stale and have been ruled on at their Checkpoints. Every box in the `2420ccc` review is closed. I re-ran the checks at this head: `python3 -m unittest discover -s tests` ran 135 tests OK, and `drawings.py check *.svg` exits 0. Nothing remains open.
+
+### Findings
+
+### False positives
