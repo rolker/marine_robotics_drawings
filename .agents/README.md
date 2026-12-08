@@ -13,8 +13,9 @@ Agents may help with:
 - **Reference material**: finding photos, specifications and dimensions of a
   vehicle or concept to be drawn, and recording each item's source and
   licence alongside it.
-- **Export pipeline**: building and maintaining a way to produce each PNG
-  from its SVG automatically, so the two never drift apart. Not built yet.
+- **Export pipeline**: maintaining `scripts/drawings.py` and the pre-commit
+  hook, which export each PNG from its SVG and check the SVG metadata (see
+  the README's "Metadata and PNG exports" section).
 - **Housekeeping**: checking that every SVG has its PNG, that names match, and
   that the README shows the drawings it should.
 
@@ -25,22 +26,51 @@ worked out with Roland. Ask before doing anything outside the list above.
 
 ```
 marine_robotics_drawings/
-├── <name>.svg        # Inkscape source drawing (16)
-├── <name>.png        # PNG export of the SVG with the same name (15)
-├── README.md         # Description, one embedded drawing, licence line
-└── license.txt       # CC BY-SA 4.0 full text
+├── <name>.svg            # Inkscape source drawing (16)
+├── <name>.png            # PNG export of the SVG with the same name (16)
+├── scripts/
+│   ├── drawings.py       # fill / export / check (stdlib Python)
+│   ├── install_hooks.sh  # sets core.hooksPath to scripts/hooks, once per clone
+│   └── hooks/pre-commit  # runs `drawings.py check --export`
+├── tests/test_drawings.py
+├── README.md             # Description, drawing, licence line, script docs
+└── license.txt           # CC BY-SA 4.0 full text
 ```
 
-All drawings are at the top level; there are no subdirectories.
+All drawings are at the top level. `author.toml` (creator and rights for
+`fill`) lives at the main clone's root, is gitignored, and is the owner's:
+agents never create, edit or commit it.
 
 ## Build & Test
 
-There is no build and no test (`build=none`, `test=none` in the workspace
-settings). PNGs are exported by hand from Inkscape today.
+There is no build. Tests (stdlib `unittest`, temporary git repositories,
+nothing installed):
+
+```sh
+python3 -m unittest discover -s tests -v
+```
+
+The two export tests run headless Inkscape 1.x on temporary files and are
+skipped when it is not installed. The workspace settings still say
+`test=none`; that setting lives in the workspace repository, not here.
+
+- `python3 scripts/drawings.py fill --titles TITLES.toml [svg...]` writes empty
+  metadata fields only, inside `<metadata>`, and verifies that nothing
+  outside it changed. Titles come from the owner's titles file; never invent
+  one.
+- `python3 scripts/drawings.py export <svg...>` exports at 300 DPI with the
+  page area and stores the SVG fingerprint in the PNG.
+- `python3 scripts/drawings.py check [svg...]` is the hook's check as a dry
+  run, reading from the index.
+
+Do not open Inkscape's window; its command line is headless.
 
 ## Common Pitfalls
 
-- **`satellite.svg` has no PNG.** Every other SVG has one.
+- **An Inkscape save changes the fingerprint.** It rewrites namespace order,
+  view settings and the version outside `<metadata>`, so the PNG must be
+  re-exported after it. Fill metadata with `fill`, not by saving in Inkscape,
+  when the drawing itself has not changed.
 - **Export settings in the SVGs point elsewhere.** Most SVGs record an
   `inkscape:export-filename` that is an absolute path under
   `/home/roland/Documents/Drawings/`, not this repository; `ben_top.svg` and
@@ -48,10 +78,12 @@ settings). PNGs are exported by hand from Inkscape today.
 - **`no_gps_underwater_wide.svg` records `no_gps_underwater.png`** as its
   export target. An export using the stored target would overwrite the narrow
   drawing's PNG instead of writing `no_gps_underwater_wide.png`.
-- **Embedded raster images.** `annotated_drix_image.svg` (3),
-  `mobile_lab.svg`, `nui.svg` and `nui-drix-nautilus.svg` (1 each) embed PNG
-  images as base64 data. Their source and licence are not recorded in the
-  repository; do not assume they are covered by the drawings' licence
-  without asking.
+- **Embedded photos.** `annotated_drix_image.svg` embeds three photos as
+  base64 data; it is the only drawing that does. The photos are by KG
+  Fairbarn, who agreed to their release under CC BY-SA 4.0; he is credited
+  as contributor and in the rights line, and the annotations and layout are
+  the owner's. `fill` never overwrites a field, so any change to this credit
+  is an edit by hand; ask the owner first.
 - **Inkscape versions.** The SVGs were last saved by Inkscape 0.92.5; newer
-  Inkscape (1.x) uses different command-line export options than 0.92.
+  Inkscape (1.x) uses different command-line export options than 0.92. The
+  scripts require 1.x and refuse anything else.
