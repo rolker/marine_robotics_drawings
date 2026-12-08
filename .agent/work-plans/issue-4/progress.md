@@ -388,3 +388,15 @@ Specialists: a fresh Claude adversarial subagent; Gemini on the full branch diff
 ### Findings
 - [ ] (suggestion) A field whose only content is a character reference (`<dc:title>&#x20;</dc:title>`) reads as empty, but fill refuses it with "holds a comment, processing instruction or CDATA". The refusal is safe; the message is wrong. Name character references in it, or fill such fields as whitespace — `scripts/drawings.py:355`
 - [ ] (suggestion) The owner's decision to stamp annotated_drix_image.svg is in the commit message and the agent guide, but not on the progress timeline. The earlier Checkpoints still say the file is left out. Append a Checkpoint quoting the decision, and close the round-2 bulk-fill box as moot — `.agent/work-plans/issue-4/progress.md`
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 12:15 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: publish
+**Decision**: publish
+
+Owner's answer at the publish checkpoint (pre-push round 3 approved, 0 must-fix): "Publish". The two remaining suggestions are not addressed in this PR: the misleading refusal message for a field holding only a character reference (safe, nothing written), and this note.
+
+Recorded here for the timeline (round-3 suggestion 2): after the takeover checkpoint, which left annotated_drix_image.svg out of the backfill, the owner decided: "Let's treat annotated_drix_image.svg as mine for now and I'll ask for who took the pics so I can update the attribution later." Commit 6fa2c71 filled that file's metadata with his name and CC BY-SA 4.0; this makes the round-2 bulk-fill suggestion moot. Asked whether to open a follow-up issue for crediting the photographers, the owner answered "No".
