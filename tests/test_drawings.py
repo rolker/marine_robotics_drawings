@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 import zlib
 from pathlib import Path
 
@@ -1493,6 +1494,23 @@ class HookTest(TempRepoCase):
         self.assertEqual(drawings.index_blob(self.repo.path, "a.png"), edited)
         self.repo.git("restore", "--", "a.png")
         self.assertEqual(self.repo.read("a.png"), edited)
+
+    def test_failed_png_write_leaves_the_old_png(self):
+        old = make_png("0" * 64)
+        self.repo.write("a.png", old)
+        self.repo.write("a.svg", make_svg(COMPLETE))
+        real_write = Path.write_bytes
+
+        def half_then_fail(path, data):
+            real_write(path, data[:len(data) // 2])
+            raise OSError(28, "No space left on device")
+
+        with unittest.mock.patch.dict(os.environ, {"FAKE_INKSCAPE_LOG": str(self.log)}), \
+                unittest.mock.patch.object(Path, "write_bytes", half_then_fail):
+            with self.assertRaisesRegex(drawings.DrawingsError, "cannot write"):
+                drawings.export_png(self.repo.path / "a.svg", str(self.bin / "inkscape"))
+        self.assertEqual(self.repo.read("a.png"), old)
+        self.assertEqual([n for n in os.listdir(self.repo.path) if "a.png" in n], ["a.png"])
 
     def test_symlinked_png_not_overwritten(self):
         target = self.tmp / "elsewhere.png"

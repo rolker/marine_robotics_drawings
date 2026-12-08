@@ -850,7 +850,18 @@ def export_png(svg, exe, staged=None):
     if svg.read_bytes() != data:
         raise DrawingsError("%s changed during the export; export it again" % svg)
     source = staged if staged is not None else data
-    png.write_bytes(png_set_text(exported, PNG_FINGERPRINT_KEY, fingerprint(source)))
+    out = png_set_text(exported, PNG_FINGERPRINT_KEY, fingerprint(source))
+    # A temporary file beside the PNG, renamed into place: a failed write
+    # leaves the old PNG, never a truncated one.
+    tmp = png.with_name("." + png.name + ".export-tmp")
+    try:
+        tmp.write_bytes(out)
+        if png.is_file():
+            shutil.copymode(png, tmp)
+        os.replace(tmp, png)
+    except OSError as e:
+        tmp.unlink(missing_ok=True)
+        raise DrawingsError("cannot write %s: %s" % (png, e.strerror or e))
     return png
 
 
