@@ -337,11 +337,26 @@ def _insert_children(data, node, children):
     return (pos, pos, body)
 
 
+def _blank_text(raw):
+    """True when raw, the bytes between a start and an end tag with no markup
+    in them, reads as empty the way read_fields reads a field: whitespace
+    once character references (&#x20;, &#9;, &#xA0;, ...) are decoded."""
+    if not raw.strip(b" \t\r\n"):
+        return True
+    try:
+        text = ET.fromstring(b"<x>" + raw + b"</x>").text or ""
+    except ET.ParseError:
+        return False
+    return not text.split()
+
+
 def _set_content(data, node, content):
     """One edit making content the whole content of node. The start tag and
-    its attributes are kept; a self-closing node gains an end tag. A node
-    with child elements, or with other markup (a comment, a processing
-    instruction, CDATA) between its tags, is refused rather than emptied."""
+    its attributes are kept; a self-closing node gains an end tag. Content
+    that reads as empty (whitespace, also written as character references)
+    is replaced. A node with child elements, or with other markup (a
+    comment, a processing instruction, CDATA) between its tags, is refused
+    rather than emptied."""
     if node.children:
         raise DrawingsError("<%s> has child elements but no text; fill it by hand"
                             % node.qname.decode())
@@ -351,9 +366,15 @@ def _set_content(data, node, content):
             cut -= 1
         return (cut, node.open_end, b">" + content + b"</" + node.qname + b">")
     close = data.rfind(b"</", node.open_end, node.end)
-    if data[node.open_end:close].strip(b" \t\r\n"):
+    raw = data[node.open_end:close]
+    if b"<" in raw:
         raise DrawingsError("<%s> holds a comment, processing instruction or CDATA "
                             "but no text; fill it by hand" % node.qname.decode())
+    if not _blank_text(raw):
+        # read_fields found this field empty, so this should not happen.
+        raise DrawingsError("<%s> holds %r, which fill does not read as empty; "
+                            "fill it by hand" % (node.qname.decode(),
+                                                 raw.decode("utf-8", "replace")))
     return (node.open_end, close, content)
 
 

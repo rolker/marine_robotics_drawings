@@ -434,6 +434,44 @@ class FillTest(TempRepoCase):
                 children = without_field(field) + "\n        " + xml
                 self.assert_refused(children, "holds a comment, processing instruction")
 
+    def test_fill_and_check_agree_on_character_references(self):
+        # check reads a field through the XML parser, so a character reference
+        # for whitespace is empty and one for any other character is content.
+        # fill must agree: fill what check calls empty, leave the rest.
+        blank = ["&#x20;", "&#9;", "&#10;", "&#13;", " &#32;\n ", "&#xA0;", "\u00a0"]
+        content = ["&amp;", "&#65;", "&lt;"]
+        for ref in blank + content:
+            with self.subTest(ref=ref):
+                original = make_svg(without_field("title") + "\n        <dc:title>%s</dc:title>" % ref)
+                self.repo.write("a.svg", original)
+                check_says_empty = "missing or empty: title" in " ".join(
+                    drawings.metadata_problems(original))
+                self.assertEqual(check_says_empty, ref in blank)
+                code, out, err = self.fill(titles=self.titles({"a.svg": "A boat"}))
+                self.assertEqual(code, 0, err)
+                new = self.repo.read("a.svg")
+                if ref in blank:
+                    self.assertIn(b"<dc:title>A boat</dc:title>", new)
+                    self.assertEqual(drawings.metadata_problems(new), [])
+                    self.assertEqual(drawings.fingerprint(new), drawings.fingerprint(original))
+                else:
+                    self.assertEqual(new, original)
+                    self.assertIn("complete, unchanged", out)
+                    self.assertEqual(drawings.metadata_problems(new), [])
+
+    def test_character_reference_in_agent_title_filled(self):
+        children = without_field("creator") + (
+            "\n        <dc:creator><cc:Agent><dc:title>&#x20;</dc:title></cc:Agent></dc:creator>")
+        self.repo.write("a.svg", make_svg(children))
+        code, _, err = self.fill(titles=self.titles({"a.svg": "A boat"}))
+        self.assertEqual(code, 0, err)
+        self.assertIn(b"<cc:Agent><dc:title>Ann Author</dc:title></cc:Agent>",
+                      self.repo.read("a.svg"))
+
+    def test_character_reference_beside_markup_refused(self):
+        children = without_field("title") + "\n        <dc:title>&#x20;<!-- x --></dc:title>"
+        self.assert_refused(children, "holds a comment, processing instruction")
+
     def test_licence_under_second_rdf_prefix_refused_cleanly(self):
         children = (without_field("license") + '\n        <cc:license '
                     'xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" r:resource="" />')
