@@ -242,3 +242,20 @@ Commits: `73728ab` Add PNG export and SVG metadata check with a pre-commit hook.
   - A staged `author.toml` is refused even with no SVG staged.
 - Fingerprint definition: the sha256 of the SVG without the root's first `<metadata>` element and the whitespace directly before it. Including that whitespace keeps an inserted block from changing the fingerprint.
 - A dry run of the backfill in a throwaway scratch clone (placeholder titles, fixture author file) filled the 12 SVGs without embedded images. `check` then passed every existing PNG as unchanged and reported only `satellite.png` missing.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 11:37 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: phase-failed
+**Decision**: takeover
+**Phase**: implement
+
+The implement pass was partial by design: code, tests and docs done, backfill held for owner inputs. Since then the owner supplied them and approved the host doing the remaining steps itself. The host told the owner: "Once the scripts, tests and docs are done, I'll: remove the tracing photos and re-export those three PNGs; install the hook; backfill the other 15 drawings. The DriX photo composite stays out." The owner answered: "sounds good".
+
+Owner inputs, all given in conversation on 2026-12-08:
+- Titles: "All the titles look good" (the 16 proposed titles, written to ~/drawing_titles.toml outside the repo).
+- author.toml: "Write the author.toml file with my name." The owner explicitly asked the host to create it, overriding for this once the plan's rule that agents never create it. Content: creator "Roland Arsenault", rights "Copyright Roland Arsenault".
+- "remove the trace photos from P2-P4": delete the hidden "Image" layer (one embedded tracing photo each) from mobile_lab.svg, nui.svg and nui-drix-nautilus.svg. Verified on scratch copies: renders are pixel-identical before and after. Those three PNGs are re-exported at 300 DPI because their fingerprint changes.
+- annotated_drix_image.svg (visible photos by CCOM members, photographers unknown) is left out of the backfill: no creator, rights or licence stamped.
