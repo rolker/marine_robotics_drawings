@@ -400,3 +400,22 @@ Specialists: a fresh Claude adversarial subagent; Gemini on the full branch diff
 Owner's answer at the publish checkpoint (pre-push round 3 approved, 0 must-fix): "Publish". The two remaining suggestions are not addressed in this PR: the misleading refusal message for a field holding only a character reference (safe, nothing written), and this note.
 
 Recorded here for the timeline (round-3 suggestion 2): after the takeover checkpoint, which left annotated_drix_image.svg out of the backfill, the owner decided: "Let's treat annotated_drix_image.svg as mine for now and I'll ask for who took the pics so I can update the attribution later." Commit 6fa2c71 filled that file's metadata with his name and CC BY-SA 4.0; this makes the round-2 bulk-fill suggestion moot. Asked whether to open a follow-up issue for crediting the photographers, the owner answered "No".
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-08 12:16 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #5 at `ce5c9bd`
+**Sources**: 1 (Local Review (Pre-Push) @ `6fa2c71`, covers ce5c9bd via bookkeeping); no GitHub reviews or conversation comments
+**Cross-source confirmations**: 0
+**CI**: none
+
+No GitHub reviews, conversation comments or CI checks on the head (the repo has no CI, by the owner's decision). The only live source is pre-push round 3 (approved, 0 must-fix, 2 suggestions). Round 2's open bulk-fill box (@ `98dee72`, stale) is moot: the owner stamped annotated_drix_image.svg as his (6fa2c71), as the publish Checkpoint records. At the publish checkpoint the owner chose to publish without the two round-3 suggestions. Nothing here is must-fix.
+
+### Findings
+- [ ] (suggestion, Local Review (Pre-Push) @ `6fa2c71` covers ce5c9bd via bookkeeping) A field whose only content is a character reference (`<dc:title>&#x20;</dc:title>`) is refused with the message "holds a comment, processing instruction or CDATA". `_set_content` raises that message for any non-whitespace bytes between the tags. The refusal is safe and nothing is written, but the message is wrong. Still present at head. The owner chose to publish without it — `scripts/drawings.py:355`
+- [x] (suggestion, Local Review (Pre-Push) @ `6fa2c71` covers ce5c9bd via bookkeeping) The owner's decision to stamp annotated_drix_image.svg was missing from the timeline. Addressed: the publish `## Checkpoint` quotes the decision and marks the round-2 bulk-fill suggestion moot — `.agent/work-plans/issue-4/progress.md`
+
+### False positives
