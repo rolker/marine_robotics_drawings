@@ -649,7 +649,6 @@ class FillTest(TempRepoCase):
         self.assertEqual(drawings.read_fields(self.repo.read("a.svg"))["date"], "2019")
 
     def test_year_of_name_with_glob_characters_is_its_own(self):
-        # Unrelated content, so --follow's copy detection does not link the two.
         self.repo.write("a1.svg", "".join("line %d\n" % i for i in range(200)))
         self.repo.commit("a1.svg", date="2015-05-01T12:00:00+00:00")
         self.repo.write("a[1].svg", make_svg())
@@ -657,6 +656,17 @@ class FillTest(TempRepoCase):
         code, _, err = self.fill(["a[1].svg"], titles=self.titles({"a[1].svg": "A boat"}))
         self.assertEqual(code, 0, err)
         self.assertEqual(drawings.read_fields(self.repo.read("a[1].svg"))["date"], "2019")
+
+    def test_year_of_near_copy_is_its_own(self):
+        # A variant committed as a near-copy of an older drawing (like a
+        # _wide version) keeps the year it was added, not the original's.
+        self.repo.write("a.svg", make_svg())
+        self.repo.commit("a.svg", date="2019-05-01T12:00:00+00:00")
+        self.repo.write("a_wide.svg", make_svg(width=3))
+        self.repo.commit("a_wide.svg", date="2023-05-01T12:00:00+00:00")
+        code, _, err = self.fill(["a_wide.svg"], titles=self.titles({"a_wide.svg": "A boat, wide"}))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(drawings.read_fields(self.repo.read("a_wide.svg"))["date"], "2023")
 
     def test_year_of_uncommitted_file_is_this_year(self):
         self.repo.write("a.svg", make_svg())

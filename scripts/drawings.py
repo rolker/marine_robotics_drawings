@@ -116,9 +116,14 @@ def staged_paths(root):
 
 
 def first_commit_year(root, rel):
-    """Year of the commit that added the file; this year if not committed."""
+    """Year of the commit that added this path; this year if not committed.
+
+    No --follow: a drawing committed as a near-copy of another (a wide
+    variant, say) gets its own year, not the original's. A renamed file
+    gets the year of the rename.
+    """
     # Literal: a name such as a[1].svg must not match a1.svg's history.
-    out = git(["--literal-pathspecs", "log", "--diff-filter=A", "--follow", "--format=%ad",
+    out = git(["--literal-pathspecs", "log", "--diff-filter=A", "--format=%ad",
                "--date=format:%Y", "--", rel], root, check=False).stdout
     lines = out.decode().split()
     return lines[-1] if lines else str(datetime.date.today().year)
