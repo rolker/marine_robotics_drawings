@@ -486,3 +486,13 @@ No GitHub reviews, conversation comments or CI checks on the pushed head 4035cee
 - [ ] (suggestion, Local Review @ `4035cee` covers 02bcac5 via bookkeeping) `first_commit_year` passes the drawing name to `git log` as a pathspec, so a glob character (`a[1].svg`) can match another file's history and change the date fill writes. Use `git --literal-pathspecs log`, as the git add hint does — `scripts/drawings.py:120`
 
 ### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 12:51 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: findings
+**Decision**: address
+
+Owner's answer at the findings checkpoint (Integrated Review d38a69b, three open suggestions S1-S3): "Fix all three". In the dialog: F2 = S3 (first_commit_year pathspec; use git --literal-pathspecs), F3 = S2 (the hook's export must not overwrite a PNG with unstaged changes; stop with a message instead), F4 = S1 (fill and check must agree for a non-UTF-8 drawing with a raw no-break space and for an internal-DTD entity expanding to whitespace).
