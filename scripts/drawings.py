@@ -79,16 +79,22 @@ def git(args, cwd, check=True):
     return result
 
 
+def _git_path(out):
+    """A path git printed on a line of its own. fsdecode: a path need not
+    be UTF-8, and it round-trips to the file system and to git."""
+    return os.fsdecode(out.rstrip(b"\r\n"))
+
+
 def repo_root(cwd="."):
     result = git(["rev-parse", "--show-toplevel"], cwd, check=False)
     if result.returncode != 0:
         raise DrawingsError("not inside a git repository: %s" % Path(cwd).resolve())
-    return Path(result.stdout.decode().strip()).resolve()
+    return Path(_git_path(result.stdout)).resolve()
 
 
 def main_clone_root(cwd="."):
     """The main clone's root, also from a linked worktree (via the common dir)."""
-    out = git(["rev-parse", "--git-common-dir"], cwd).stdout.decode().strip()
+    out = _git_path(git(["rev-parse", "--git-common-dir"], cwd).stdout)
     return (Path(cwd) / out).resolve().parent
 
 
@@ -112,7 +118,7 @@ def staged_paths(root):
     renamed file show up as added, so it is checked too."""
     out = git(["diff", "--cached", "--name-only", "--no-renames",
                "--diff-filter=ACM", "-z"], root).stdout
-    return [p.decode() for p in out.split(b"\0") if p]
+    return [os.fsdecode(p) for p in out.split(b"\0") if p]
 
 
 def first_commit_year(root, rel):
@@ -125,7 +131,7 @@ def first_commit_year(root, rel):
     # Literal: a name such as a[1].svg must not match a1.svg's history.
     out = git(["--literal-pathspecs", "log", "--diff-filter=A", "--format=%ad",
                "--date=format:%Y", "--", rel], root, check=False).stdout
-    lines = out.decode().split()
+    lines = out.decode("ascii", "replace").split()  # years only
     return lines[-1] if lines else str(datetime.date.today().year)
 
 
@@ -791,7 +797,7 @@ def find_inkscape():
         raise DrawingsError(INKSCAPE_HELP.format(problem="Inkscape was not found on PATH."))
     try:
         result = subprocess.run([exe, "--version"], capture_output=True, text=True,
-                                stdin=subprocess.DEVNULL, timeout=300)
+                                errors="replace", stdin=subprocess.DEVNULL, timeout=300)
     except (OSError, subprocess.TimeoutExpired) as e:
         raise DrawingsError(INKSCAPE_HELP.format(problem="Cannot run %s: %s" % (exe, e)))
     m = re.search(r"Inkscape (\d+)\.(\d+)", result.stdout + result.stderr)
@@ -1073,6 +1079,10 @@ def main(argv=None):
                    help="re-export stale PNGs (then stop, so they can be staged)")
     p.add_argument("files", nargs="*", help="SVGs to check (default: the staged ones)")
     args = parser.parse_args(argv)
+    # A file name that is not UTF-8 holds surrogates after fsdecode; print
+    # it escaped rather than fail (stderr already does this).
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
     try:
         if args.command == "fill":
             return fill(args.files, args.titles)

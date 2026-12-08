@@ -713,7 +713,7 @@ Triage of the PR-mode Local Review at `b59acc4` (approved, 0 must-fix, 1 suggest
 The one open suggestion is valid: re-read `scripts/drawings.py:115`, where `staged_paths` still uses `p.decode()`, and reproduced it in a scratch repo (stage a file named `\xff.txt`, run `drawings.py check`: UnicodeDecodeError traceback). It is the same class of strict decode the owner chose to fix in S2, on the hook's first step, and `os.fsdecode` (already used by the other-drawings lookup at `:895`) is the one-line fix. `repo_root` (`:86`) and `main_clone_root` (`:91`) decode the checkout path strictly too; that only matters for a non-UTF-8 checkout path.
 
 ### Findings
-- [ ] (suggestion, Local Review @ `b59acc4`) `staged_paths` decodes staged file names strictly, so staging any file whose name is not UTF-8 makes `check` and the pre-commit hook stop with a UnicodeDecodeError traceback, blocking every commit while it is staged (reproduced). Use `os.fsdecode` as the other-drawings lookup does; the checkout-path decodes in `repo_root` and `main_clone_root` are the same class — `scripts/drawings.py:115`, `:86`, `:91`
+- [x] (suggestion, Local Review @ `b59acc4`) `staged_paths` decodes staged file names strictly, so staging any file whose name is not UTF-8 makes `check` and the pre-commit hook stop with a UnicodeDecodeError traceback, blocking every commit while it is staged (reproduced). Use `os.fsdecode` as the other-drawings lookup does; the checkout-path decodes in `repo_root` and `main_clone_root` are the same class — `scripts/drawings.py:115`, `:86`, `:91`
 
 ### False positives
 

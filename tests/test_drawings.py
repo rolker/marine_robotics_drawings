@@ -791,6 +791,30 @@ class ErrorMessageTest(TempRepoCase):
         self.assertIn("drawings.py: nope.svg: no such file", result.stderr)
         self.assertNotIn("Traceback", result.stderr)
 
+    def test_checkout_path_not_utf8(self):
+        # repo_root and main_clone_root read paths from git.
+        repo = Repo(self.tmp / os.fsdecode(b"\xffclone"))
+        repo.write("author.toml", AUTHOR)
+        repo.write("a.svg", make_svg())
+        code, _, err = run_quiet(drawings.fill, ["a.svg"], self.titles({"a.svg": "A boat"}),
+                                 cwd=str(repo.path))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(drawings.read_fields(repo.read("a.svg"))["creator"], "Ann Author")
+        repo.add("a.svg")
+        code, _, err = run_quiet(drawings.check, [], False, cwd=str(repo.path))
+        self.assertEqual(code, 1)
+        self.assertIn("a.png is missing", err)
+
+    def test_fill_prints_a_name_that_is_not_utf8(self):
+        name = os.fsdecode(b"\xff.svg")
+        (self.repo.path / name).write_bytes(make_svg(COMPLETE))
+        result = subprocess.run([sys.executable, str(SCRIPTS / "drawings.py"), "fill"],
+                                cwd=self.repo.path, capture_output=True)
+        stderr = result.stderr.decode(errors="replace")
+        self.assertEqual(result.returncode, 0, stderr)
+        self.assertNotIn("Traceback", stderr)
+        self.assertIn(b"complete, unchanged", result.stdout)
+
     def test_export_timeout(self):
         slow = self.tmp / "slow-inkscape"
         slow.write_text("#!/bin/sh\nexec sleep 10\n")
@@ -1371,6 +1395,24 @@ class HookTest(TempRepoCase):
     def test_tracked_file_name_not_utf8_is_handled(self):
         self.earlier_export_beside((b"b\xff.svg", make_svg(COMPLETE, width=5)),
                                    (b"c\xff.txt", b"x"))
+
+    def test_staged_file_name_not_utf8_does_not_block(self):
+        svg = make_svg(COMPLETE)
+        self.repo.write("a.svg", svg)
+        self.repo.write("a.png", make_png(drawings.fingerprint(svg)))
+        (self.repo.path / os.fsdecode(b"\xff.txt")).write_bytes(b"x")
+        self.repo.git("add", "--", "a.svg", "a.png", os.fsdecode(b"\xff.txt"))
+        result = self.commit(self.env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_staged_drawing_name_not_utf8_is_reported(self):
+        name = os.fsdecode(b"\xff.svg")
+        (self.repo.path / name).write_bytes(make_svg(EMPTY))
+        self.repo.git("add", "--", name)
+        result = self.commit(self.env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertIn("missing or empty", result.stderr)
 
     def test_symlinked_png_not_overwritten(self):
         target = self.tmp / "elsewhere.png"
