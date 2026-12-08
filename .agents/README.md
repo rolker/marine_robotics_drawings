@@ -78,12 +78,13 @@ Do not open Inkscape's window; its command line is headless.
 - **`no_gps_underwater_wide.svg` records `no_gps_underwater.png`** as its
   export target. An export using the stored target would overwrite the narrow
   drawing's PNG instead of writing `no_gps_underwater_wide.png`.
-- **Embedded raster images.** `annotated_drix_image.svg` embeds three PNG
-  images as base64 data; it is the only drawing that does. Their source and
-  licence are not recorded in the repository; do not assume they are covered
-  by the drawings' licence. Its metadata is deliberately left empty until the
-  owner decides what its rights note should be, so the hook stops any commit
-  that stages it. Do not run `fill` on it, and do not stage it, until then.
+- **Embedded photos.** `annotated_drix_image.svg` embeds three photos as
+  base64 data; it is the only drawing that does. They were taken by CCOM
+  members whose names are not yet recorded. On 2026-12-08 the owner chose to
+  stamp the file with his own name and CC BY-SA 4.0 for now, and to update
+  the attribution once he knows who took them. `fill` never overwrites a
+  field, so that update is an edit of the file's `dc:rights` (and any
+  contributor credit) by hand; ask the owner before changing it.
 - **Inkscape versions.** The SVGs were last saved by Inkscape 0.92.5; newer
   Inkscape (1.x) uses different command-line export options than 0.92. The
   scripts require 1.x and refuse anything else.
