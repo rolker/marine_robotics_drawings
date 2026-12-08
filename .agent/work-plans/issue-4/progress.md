@@ -696,3 +696,23 @@ Specialists: a fresh Claude adversarial subagent on 0d5914d with the full files;
 
 ### Findings
 - [ ] (suggestion) `staged_paths` decodes staged names strictly. Staging any file whose name is not UTF-8 (`\xff.txt`, not only an SVG) makes check and the pre-commit hook stop with a UnicodeDecodeError traceback, so every commit is blocked while it is staged. Reproduced by the adversarial reviewer in a scratch repo; Gemini and Codex found it too. `os.fsdecode` there, as in other_drawings_fingerprints, fixes it; `repo_root` and `main_clone_root` decode the checkout path the same way (a non-UTF-8 checkout path only) — `scripts/drawings.py:115`, `:86`, `:91`
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-08 13:32 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #5 at `b59acc4`
+**Sources**: 1 (Local Review @ `b59acc4`; no GitHub reviews or comments; no CI)
+**Cross-source confirmations**: 0
+**CI**: none
+
+Triage of the PR-mode Local Review at `b59acc4` (approved, 0 must-fix, 1 suggestion). No GitHub reviews, inline comments or conversation comments exist on the PR, and the repository has no CI by the owner's decision. Earlier Local Reviews (98dee72, 6fa2c71, 4035cee, 625ce30, af2e74b) are stale and were ruled on at their Checkpoints; the S1 overwrite-rule finding was closed by the owner ("Keep current rule") and is not re-listed.
+
+The one open suggestion is valid: re-read `scripts/drawings.py:115`, where `staged_paths` still uses `p.decode()`, and reproduced it in a scratch repo (stage a file named `\xff.txt`, run `drawings.py check`: UnicodeDecodeError traceback). It is the same class of strict decode the owner chose to fix in S2, on the hook's first step, and `os.fsdecode` (already used by the other-drawings lookup at `:895`) is the one-line fix. `repo_root` (`:86`) and `main_clone_root` (`:91`) decode the checkout path strictly too; that only matters for a non-UTF-8 checkout path.
+
+### Findings
+- [ ] (suggestion, Local Review @ `b59acc4`) `staged_paths` decodes staged file names strictly, so staging any file whose name is not UTF-8 makes `check` and the pre-commit hook stop with a UnicodeDecodeError traceback, blocking every commit while it is staged (reproduced). Use `os.fsdecode` as the other-drawings lookup does; the checkout-path decodes in `repo_root` and `main_clone_root` are the same class — `scripts/drawings.py:115`, `:86`, `:91`
+
+### False positives
