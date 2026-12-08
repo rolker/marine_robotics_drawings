@@ -296,3 +296,24 @@ Specialists: static analysis (flake8 E/W/F clean apart from Black-compatible W50
 - [x] (suggestion) The hint commands join file names without `shlex.quote`, and `check FILE` does not reject a non-`.svg` argument — `scripts/drawings.py:700`, `:726`, `:740`, `:764`
 - [x] (suggestion) Some errors give a traceback instead of a DrawingsError message: fill on a missing or directory path, and an Inkscape timeout or OSError in export_png — `scripts/drawings.py:500`, `:637-640`
 - [x] (suggestion) A global `core.hooksPath` makes the installer refuse, and its advice `git config --unset core.hooksPath` does not clear a global value — `scripts/install_hooks.sh:7-11`
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-08 11:47 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**Branch**: feature/issue-4 at `adc0913`
+**Addressed**: Local Review (Pre-Push) at `60512ab` (2026-12-08 11:42 -05:00)
+**Commits**: `2645257`, `28ab10c`, `6450b43`, `0467f5e`, `adc0913`
+
+### Actions
+- [x] (must-fix) Agent guide brought up to date: 16 PNGs, the satellite pitfall removed (it has its PNG), the embedded-raster pitfall now names only `annotated_drix_image.svg` and says its metadata is deliberately empty so the hook stops any commit that stages it — `.agents/README.md:30`, `:70`, `:81-86`
+- [x] (suggestion) fill writes into an existing empty field in place (the Agent's dc:title, the text, or rdf:resource), keeping the start tag's attributes and child elements; a new internal check refuses any fill that would drop an element or attribute inside `<metadata>`; 8 new tests — `scripts/drawings.py` (`_fill_existing`, `_set_content`, `_metadata_elements`)
+- [x] (suggestion) Suggested fill / export / git add commands quote each path (`shell_args`: shlex.quote, `./` before a leading `-`); `check FILE` refuses a non-`.svg` argument; 4 new tests — `scripts/drawings.py` (`shell_args`, `check`)
+- [x] (suggestion) fill on a missing path or directory, failed reads and writes, and an Inkscape export timeout or OSError now stop with a DrawingsError message; main prints any other OSError without a traceback; 5 new tests — `scripts/drawings.py` (`fill`, `export_png`, `main`)
+- [x] (suggestion) install_hooks.sh reads the scope of core.hooksPath: local/worktree gets the matching `--unset`, global/system explains that a clone value overrides it and gives the command, command-line/env says to run without it; a local `scripts/hooks` over a global value is accepted; README paragraph updated; 3 new tests — `scripts/install_hooks.sh`, `README.md:24-29`
+
+### Checks
+- `python3 -m unittest discover -s tests`: `Ran 78 tests in 2.882s` / `OK` (no skips; the two headless Inkscape export tests ran)
+- `python3 scripts/drawings.py check satellite.svg mobile_lab.svg`: exit 0
+- No drawing SVG or PNG, author.toml or titles file touched; annotated_drix_image.svg untouched.
