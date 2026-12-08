@@ -699,6 +699,23 @@ class FillTest(TempRepoCase):
         self.assertEqual(code, 0, err)
         self.assertEqual(drawings.read_fields(self.repo.read("a_wide.svg"))["date"], "2023")
 
+    def test_year_of_renamed_drawing_is_the_rename_year(self):
+        # No --follow: the date is the year this path was added.
+        self.repo.write("a.svg", make_svg())
+        self.repo.commit("a.svg", date="2019-05-01T12:00:00+00:00")
+        self.repo.git("mv", "a.svg", "b.svg")
+        self.repo.commit(date="2023-05-01T12:00:00+00:00")
+        code, _, err = self.fill(["b.svg"], titles=self.titles({"b.svg": "A boat"}))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(drawings.read_fields(self.repo.read("b.svg"))["date"], "2023")
+
+    def test_readme_states_the_date_rule(self):
+        # The README must say what the code does: the year the path was
+        # added, so a renamed drawing gets the year of the rename.
+        text = " ".join((REPO / "README.md").read_text().lower().split())
+        self.assertNotIn("the year the svg was first committed", text)
+        self.assertIn("a renamed drawing gets the year of the rename", text)
+
     def test_year_of_uncommitted_file_is_this_year(self):
         self.repo.write("a.svg", make_svg())
         self.assertEqual(self.fill(titles=self.titles({"a.svg": "A boat"}))[0], 0)

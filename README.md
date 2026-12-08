@@ -79,7 +79,10 @@ rights  = "Copyright Your Name"
 ```
 
 Both fields are required. Leave the year out of `rights`: each drawing's year
-is its own `date` field, the year the SVG was first committed.
+is its own `date` field: the year the drawing's path was first added in a
+commit (this year if it has not been committed yet). A renamed drawing gets
+the year of the rename, and a drawing added as a copy of another gets the
+year it was added.
 
 ### Titles file
 
