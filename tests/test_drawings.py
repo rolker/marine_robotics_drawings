@@ -1253,6 +1253,87 @@ class HookTest(TempRepoCase):
         self.repo.add("a.png")
         self.assertEqual(self.commit(self.env).returncode, 0)
 
+    def exports(self):
+        return self.log.read_text().count("--export-filename") if self.log.exists() else 0
+
+    def test_earlier_export_not_staged_is_replaced(self):
+        self.repo.write("a.svg", make_svg(COMPLETE))
+        self.repo.add("a.svg")
+        self.assertNotEqual(self.commit(self.env).returncode, 0)  # exports a.png
+        svg = make_svg(COMPLETE, width=4)                        # drawing edited again
+        self.repo.write("a.svg", svg)
+        self.repo.add("a.svg")
+        result = self.commit(self.env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("changes that are not staged", result.stderr)
+        self.assertIn("held an earlier export that was not staged; it was replaced:\n  a.png",
+                      result.stderr)
+        self.assertIn("git --literal-pathspecs add -- a.png", result.stderr)
+        self.assertEqual(self.exports(), 2)
+        self.assertEqual(drawings.png_get_text(self.repo.read("a.png"),
+                                               drawings.PNG_FINGERPRINT_KEY),
+                         drawings.fingerprint(svg))
+        self.repo.add("a.png")
+        self.assertEqual(self.commit(self.env).returncode, 0)
+
+    def test_earlier_export_of_committed_png_is_replaced(self):
+        v0 = make_svg(COMPLETE)
+        self.repo.write("a.svg", v0)
+        self.repo.write("a.png", make_png(drawings.fingerprint(v0)))
+        self.repo.commit("a.svg", "a.png")
+        self.repo.write("a.svg", make_svg(COMPLETE, width=3))
+        self.repo.add("a.svg")
+        self.assertNotEqual(self.commit(self.env).returncode, 0)  # exports a.png
+        v2 = make_svg(COMPLETE, width=4)
+        self.repo.write("a.svg", v2)
+        self.repo.add("a.svg")
+        result = self.commit(self.env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("git --literal-pathspecs add -- a.png", result.stderr)
+        self.assertEqual(self.exports(), 2)
+        self.assertEqual(drawings.png_get_text(self.repo.read("a.png"),
+                                               drawings.PNG_FINGERPRINT_KEY),
+                         drawings.fingerprint(v2))
+
+    def test_png_with_another_drawings_fingerprint_not_overwritten(self):
+        b = make_svg(COMPLETE, width=5)
+        self.repo.write("b.svg", b)
+        self.repo.write("b.png", make_png(drawings.fingerprint(b)))
+        self.repo.commit("b.svg", "b.png")
+        self.repo.write("a.png", self.repo.read("b.png"))      # copied, untracked
+        self.repo.write("a.svg", make_svg(COMPLETE))
+        self.repo.add("a.svg")
+        result = self.commit(self.env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("an export would overwrite them:\n  a.png", result.stderr)
+        self.assertIn("b.svg", result.stderr)
+        self.assertEqual(self.repo.read("a.png"), self.repo.read("b.png"))
+        self.assertEqual(self.exports(), 0)
+
+    def test_png_with_malformed_fingerprint_not_overwritten(self):
+        mine = make_png("not a sha256")
+        self.repo.write("a.png", mine)
+        self.repo.write("a.svg", make_svg(COMPLETE))
+        self.repo.add("a.svg")
+        result = self.commit(self.env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("an export would overwrite them:\n  a.png", result.stderr)
+        self.assertEqual(self.repo.read("a.png"), mine)
+        self.assertEqual(self.exports(), 0)
+
+    def test_symlinked_png_not_overwritten(self):
+        target = self.tmp / "elsewhere.png"
+        other = make_png("0" * 64)
+        target.write_bytes(other)
+        (self.repo.path / "a.png").symlink_to(target)
+        self.repo.write("a.svg", make_svg(COMPLETE))
+        self.repo.add("a.svg")
+        result = self.commit(self.env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("an export would overwrite them:\n  a.png", result.stderr)
+        self.assertEqual(target.read_bytes(), other)
+        self.assertEqual(self.exports(), 0)
+
     def test_partial_staging_stops_without_export(self):
         self.repo.write("a.svg", make_svg(COMPLETE))
         self.repo.add("a.svg")

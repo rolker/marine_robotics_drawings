@@ -877,26 +877,77 @@ def png_state(root, svg_rel, svg_data):
     return "stale", "%s has no fingerprint and the drawing is new or changed" % png_rel
 
 
+_SHA256_HEX = re.compile(r"[0-9a-f]{64}")
+
+
+def other_drawings_fingerprints(root, rel):
+    """Fingerprint -> path of every tracked SVG other than rel, from the
+    index and from the working tree. A drawing that cannot be read is left
+    out."""
+    out = git(["ls-files", "-z"], root).stdout
+    found = {}
+    for other in (p.decode() for p in out.split(b"\0") if p):
+        if other == rel or not other.lower().endswith(".svg"):
+            continue
+        on_disk = root / other
+        versions = [index_blob(root, other)]
+        if on_disk.is_file() and not on_disk.is_symlink():
+            versions.append(on_disk.read_bytes())
+        for data in versions:
+            if data is None:
+                continue
+            try:
+                found.setdefault(fingerprint(data), other)
+            except DrawingsError:
+                pass
+    return found
+
+
 def unstaged_pngs(root, svg_rels):
     """The working-tree PNGs of these drawings that differ from the index
-    (or are untracked), which an export would overwrite. Returns (ready,
-    unstaged): ready ones already carry the staged drawing's fingerprint."""
-    ready, unstaged = [], []
+    (or are untracked), which an export would overwrite.
+
+    Returns (ready, replaced, unstaged). ready: PNGs that already carry the
+    staged drawing's fingerprint. replaced: earlier exports, which the
+    export may overwrite. unstaged: (PNG, reason) pairs the export must not
+    overwrite.
+
+    The fingerprint is a hash of the drawing's content, not its name, so it
+    cannot prove which drawing a PNG was exported from. A PNG counts as an
+    earlier export when it is a regular file that carries a well-formed
+    fingerprint (only export and the hook write one) that is not the
+    current fingerprint of another tracked drawing.
+    """
+    ready, replaced, unstaged = [], [], []
     for rel in svg_rels:
         png_rel = rel[:-4] + ".png"
         on_disk = root / png_rel
         if not on_disk.exists() and not on_disk.is_symlink():
             continue
-        data = on_disk.read_bytes() if on_disk.is_file() else None
-        if data is not None and data == index_blob(root, png_rel):
+        if on_disk.is_symlink() or not on_disk.is_file():
+            unstaged.append((png_rel, "not a regular file"))
+            continue
+        data = on_disk.read_bytes()
+        if data == index_blob(root, png_rel):
             continue
         try:
-            done = data is not None and png_get_text(data, PNG_FINGERPRINT_KEY) \
-                == fingerprint(index_blob(root, rel))
-        except DrawingsError:
-            done = False
-        (ready if done else unstaged).append(png_rel)
-    return ready, unstaged
+            stored = png_get_text(data, PNG_FINGERPRINT_KEY)
+        except DrawingsError as e:
+            unstaged.append((png_rel, str(e)))
+            continue
+        if stored is None:
+            unstaged.append((png_rel, "no fingerprint"))
+        elif stored == fingerprint(index_blob(root, rel)):
+            ready.append(png_rel)
+        elif not _SHA256_HEX.fullmatch(stored):
+            unstaged.append((png_rel, "the fingerprint is not one export writes"))
+        else:
+            other = other_drawings_fingerprints(root, rel).get(stored)
+            if other is not None:
+                unstaged.append((png_rel, "carries the fingerprint of %s" % other))
+            else:
+                replaced.append(png_rel)
+    return ready, replaced, unstaged
 
 
 def check(files=(), export_stale=False, cwd="."):
@@ -964,7 +1015,7 @@ def check(files=(), export_stale=False, cwd="."):
               "change (git add) or stash it, then commit again. Nothing was "
               "exported." % "\n  ".join(partial), file=sys.stderr)
         return 1
-    ready, unstaged = unstaged_pngs(root, [rel for rel, _ in stale])
+    ready, replaced, unstaged = unstaged_pngs(root, [rel for rel, _ in stale])
     if ready or unstaged:
         if ready:
             print("These PNGs are already exported from the staged drawings but are "
@@ -975,7 +1026,8 @@ def check(files=(), export_stale=False, cwd="."):
             print("These PNGs have changes that are not staged, and an export would "
                   "overwrite them:\n  %s\nStage the ones to keep (git add), or "
                   "discard the changes (git restore, or move an untracked PNG "
-                  "away), then commit again." % "\n  ".join(unstaged), file=sys.stderr)
+                  "away), then commit again."
+                  % "\n  ".join("%s (%s)" % u for u in unstaged), file=sys.stderr)
         print("Nothing was exported.", file=sys.stderr)
         return 1
     try:
@@ -988,6 +1040,9 @@ def check(files=(), export_stale=False, cwd="."):
     for rel, _ in stale:
         export_png(root / rel, exe)
         pngs.append(rel[:-4] + ".png")
+    if replaced:
+        print("These PNGs held an earlier export that was not staged; it was "
+              "replaced:\n  %s" % "\n  ".join(replaced), file=sys.stderr)
     print("Exported %d PNG(s) for the staged drawings. Look at them, stage them\n"
           "and commit again:\n  git --literal-pathspecs add -- %s"
           % (len(pngs), shell_args(pngs)),

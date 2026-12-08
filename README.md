@@ -44,9 +44,20 @@ On each commit it looks only at the staged SVGs, as staged:
    PNGs to `git add`. Look at them, stage them and commit again. The hook never
    stages anything. If the SVG on disk differs from the staged one, it stops
    without exporting: stage or stash the rest first, since the export reads
-   the file on disk. It also stops without exporting if the PNG on disk has
-   changes that are not staged (or is untracked), rather than overwrite them;
-   a PNG it already exported for the staged drawing is just listed to stage.
+   the file on disk. A PNG on disk with changes that are not staged (or an
+   untracked one) is handled by its fingerprint (below):
+   - it carries the staged drawing's fingerprint: it is already exported, and
+     is just listed to stage;
+   - it carries another fingerprint, from an earlier export: the hook
+     replaces it with a new export and says so. The fingerprint is a hash of
+     the drawing's content, not its name, so the hook cannot prove the PNG
+     came from this drawing; it treats any PNG that holds a fingerprint as
+     its own output, unless the fingerprint matches another drawing in the
+     repository as it is now. A PNG edited by hand in a program that keeps PNG text chunks still
+     carries its fingerprint, so stage such an edit before committing;
+   - it has no fingerprint, matches another drawing, or is not a readable
+     PNG file (a symlink, say): the hook stops without exporting rather than
+     overwrite it.
 
 A PNG staged without its SVG is not compared with the drawing (a known gap).
 
