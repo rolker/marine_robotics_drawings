@@ -757,6 +757,18 @@ class FillTest(TempRepoCase):
         self.assertIn("prefix dc", err)
         self.assertEqual(self.repo.read("a.svg"), bad)
 
+    def test_non_ascii_namespace_in_non_utf8_drawing_refuses(self):
+        # \xe9 is valid ISO-8859-1, so the drawing parses, but it is not UTF-8.
+        bad = make_svg(metadata=False).replace(
+            b'xmlns:dc="http://purl.org/dc/elements/1.1/"',
+            b'xmlns:dc="http://example.invalid/caf\xe9"').replace(
+            b'encoding="UTF-8"', b'encoding="ISO-8859-1"')
+        self.repo.write("a.svg", bad)
+        code, _, err = self.fill(titles=self.titles({"a.svg": "A boat"}))
+        self.assertEqual(code, "error")
+        self.assertIn("prefix dc", err)
+        self.assertEqual(self.repo.read("a.svg"), bad)
+
 
 class ErrorMessageTest(TempRepoCase):
     """Failures are reported as messages, not tracebacks."""
@@ -844,6 +856,14 @@ class FingerprintTest(unittest.TestCase):
     def test_changes_on_shape_edit(self):
         self.assertNotEqual(drawings.fingerprint(make_svg(COMPLETE, width=2)),
                             drawings.fingerprint(make_svg(COMPLETE, width=3)))
+
+    def test_bad_bytes_in_tag_name_raise_drawings_error(self):
+        # scan names the tag in its message; bytes that are not UTF-8 must
+        # not turn that into a UnicodeDecodeError.
+        for data in (b"<svg><\xff>", b"<svg></\xff>", b"<svg><a></\xff>"):
+            with self.subTest(data=data):
+                with self.assertRaises(drawings.DrawingsError):
+                    drawings.fingerprint(data)
 
 
 class PngTextTest(unittest.TestCase):
@@ -1320,6 +1340,37 @@ class HookTest(TempRepoCase):
         self.assertIn("an export would overwrite them:\n  a.png", result.stderr)
         self.assertEqual(self.repo.read("a.png"), mine)
         self.assertEqual(self.exports(), 0)
+
+    def earlier_export_beside(self, *other_files):
+        """Commit other_files (name -> bytes, unchecked), leave an earlier
+        export of a.svg unstaged, stage a changed a.svg and commit."""
+        for name, data in other_files:
+            (self.repo.path / os.fsdecode(name)).write_bytes(data)
+            self.repo.git("add", "--", os.fsdecode(name))
+        self.repo.git("commit", "-q", "--no-verify", "-m", "others")
+        self.repo.write("a.svg", make_svg(COMPLETE))
+        self.repo.add("a.svg")
+        self.assertNotEqual(self.commit(self.env).returncode, 0)  # exports a.png
+        svg = make_svg(COMPLETE, width=4)
+        self.repo.write("a.svg", svg)
+        self.repo.add("a.svg")
+        result = self.commit(self.env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertIn("held an earlier export that was not staged", result.stderr)
+        self.assertEqual(drawings.png_get_text(self.repo.read("a.png"),
+                                               drawings.PNG_FINGERPRINT_KEY),
+                         drawings.fingerprint(svg))
+
+    def test_unreadable_other_drawing_is_skipped(self):
+        # Another tracked drawing whose markup cannot be scanned (here a tag
+        # name that is not UTF-8) cannot match a fingerprint, so the lookup
+        # skips it.
+        self.earlier_export_beside((b"b.svg", b"<svg><\xff>"))
+
+    def test_tracked_file_name_not_utf8_is_handled(self):
+        self.earlier_export_beside((b"b\xff.svg", make_svg(COMPLETE, width=5)),
+                                   (b"c\xff.txt", b"x"))
 
     def test_symlinked_png_not_overwritten(self):
         target = self.tmp / "elsewhere.png"

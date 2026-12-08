@@ -181,6 +181,12 @@ class Node:
         return None
 
 
+def _text(raw):
+    """Bytes from the drawing as text for a message or a comparison. They
+    need not be UTF-8: a bad byte becomes U+FFFD, never an exception."""
+    return raw.decode("utf-8", "replace")
+
+
 def scan(data):
     """Return (root element, its first <metadata> child or None).
 
@@ -202,7 +208,7 @@ def scan(data):
             continue
         if m.group("close"):
             if not stack or stack[-1].qname != qname:
-                raise DrawingsError("unexpected </%s> at byte %d" % (qname.decode(), i))
+                raise DrawingsError("unexpected </%s> at byte %d" % (_text(qname), i))
             node = stack.pop()
             node.end = pos
             if node is meta:
@@ -227,7 +233,7 @@ def scan(data):
     if root is None:
         raise DrawingsError("no root element")
     if stack:
-        raise DrawingsError("<%s> is not closed" % stack[-1].qname.decode())
+        raise DrawingsError("<%s> is not closed" % _text(stack[-1].qname))
     return root, meta
 
 
@@ -396,7 +402,7 @@ def _set_content(data, node, content):
     rather than emptied."""
     if node.children:
         raise DrawingsError("<%s> has child elements but no text; fill it by hand"
-                            % node.qname.decode())
+                            % _text(node.qname))
     if node.self_closing:
         cut = data.rfind(b"/", node.start, node.open_end)
         while data[cut - 1:cut] in (b" ", b"\t", b"\r", b"\n"):
@@ -406,12 +412,11 @@ def _set_content(data, node, content):
     raw = data[node.open_end:close]
     if b"<" in raw:
         raise DrawingsError("<%s> holds a comment, processing instruction or CDATA "
-                            "but no text; fill it by hand" % node.qname.decode())
+                            "but no text; fill it by hand" % _text(node.qname))
     if not _blank_node(data, node):
         # read_fields found this field empty, so this should not happen.
         raise DrawingsError("<%s> holds %r, which fill does not read as empty; "
-                            "fill it by hand" % (node.qname.decode(),
-                                                 raw.decode("utf-8", "replace")))
+                            "fill it by hand" % (_text(node.qname), _text(raw)))
     return (node.open_end, close, content)
 
 
@@ -472,7 +477,7 @@ def _bindings(data, node):
     for n in reversed(chain):
         for m in _XMLNS.finditer(data, n.start, n.open_end):
             value = m.group(2) if m.group(2) is not None else m.group(3)
-            bound[m.group(1).decode()] = value.decode()
+            bound[_text(m.group(1))] = _text(value)
     return bound
 
 
@@ -882,11 +887,12 @@ _SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 
 def other_drawings_fingerprints(root, rel):
     """Fingerprint -> path of every tracked SVG other than rel, from the
-    index and from the working tree. A drawing that cannot be read is left
-    out."""
+    index and from the working tree. A drawing that cannot be scanned (bad
+    markup) is left out: it cannot be the drawing an export came from."""
     out = git(["ls-files", "-z"], root).stdout
     found = {}
-    for other in (p.decode() for p in out.split(b"\0") if p):
+    # fsdecode: a tracked name need not be UTF-8; it round-trips to git.
+    for other in (os.fsdecode(p) for p in out.split(b"\0") if p):
         if other == rel or not other.lower().endswith(".svg"):
             continue
         on_disk = root / other
