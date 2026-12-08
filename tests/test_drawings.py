@@ -971,6 +971,21 @@ class InstallHooksTest(TempRepoCase):
         self.assertEqual(self.repo.git("config", "--local", "core.hooksPath",
                                        check=False).stdout.strip(), "")
 
+    def test_git_config_failure_changes_nothing(self):
+        # A git whose "config --show-scope" fails as git before 2.26 does.
+        bin_dir = self.tmp / "oldgit"
+        bin_dir.mkdir()
+        fake = bin_dir / "git"
+        fake.write_text('#!/bin/sh\nfor a in "$@"; do\n'
+                        '  [ "$a" = --show-scope ] && { echo "error: unknown option" >&2; exit 129; }\n'
+                        'done\nexec %s "$@"\n' % shutil.which("git"))
+        fake.chmod(0o755)
+        self.repo.git("config", "core.hooksPath", "elsewhere")
+        result = self.run_install({"PATH": str(bin_dir) + os.pathsep + os.environ["PATH"]})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("exited with 129", result.stderr)
+        self.assertEqual(self.repo.git("config", "core.hooksPath").stdout.strip(), "elsewhere")
+
     def test_local_value_over_global_is_accepted(self):
         env = self.global_hooks_path("/somewhere/hooks")
         self.repo.git("config", "core.hooksPath", "scripts/hooks")

@@ -5,7 +5,15 @@
 set -eu
 cd "$(git rev-parse --show-toplevel)"
 # The value in effect and the config it comes from ("local", "global", ...).
-line=$(git config --show-scope --get core.hooksPath || true)
+# Exit 1 means the key is not set; any other failure (git older than 2.26,
+# which has no --show-scope, or an unreadable config) stops before a write.
+status=0
+line=$(git config --show-scope --get core.hooksPath) || status=$?
+if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
+    echo "Cannot read core.hooksPath (git config exited with $status); nothing changed." >&2
+    echo "This script needs git 2.26 or newer and a readable git config." >&2
+    exit 1
+fi
 tab=$(printf '\t')
 scope=${line%%"$tab"*}
 current=${line#*"$tab"}
