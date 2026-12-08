@@ -295,4 +295,4 @@ Specialists: static analysis (flake8 E/W/F clean apart from Black-compatible W50
 - [x] (suggestion) fill replaces an existing empty `dc:creator`/`dc:rights` element wholesale, which drops its attributes and children (e.g. `cc:Agent rdf:about`); the fingerprint guard does not cover metadata — `scripts/drawings.py:403-408`
 - [x] (suggestion) The hint commands join file names without `shlex.quote`, and `check FILE` does not reject a non-`.svg` argument — `scripts/drawings.py:700`, `:726`, `:740`, `:764`
 - [x] (suggestion) Some errors give a traceback instead of a DrawingsError message: fill on a missing or directory path, and an Inkscape timeout or OSError in export_png — `scripts/drawings.py:500`, `:637-640`
-- [ ] (suggestion) A global `core.hooksPath` makes the installer refuse, and its advice `git config --unset core.hooksPath` does not clear a global value — `scripts/install_hooks.sh:7-11`
+- [x] (suggestion) A global `core.hooksPath` makes the installer refuse, and its advice `git config --unset core.hooksPath` does not clear a global value — `scripts/install_hooks.sh:7-11`

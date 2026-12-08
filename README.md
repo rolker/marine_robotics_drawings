@@ -24,8 +24,10 @@ scripts/install_hooks.sh
 This sets `core.hooksPath` to `scripts/hooks` in the clone's shared git config,
 so the main clone and its worktrees all use the hook (a worktree needs a branch
 that contains `scripts/hooks`). It refuses to change a `core.hooksPath` that is
-already set to something else. There is no CI check: without the hook installed,
-nothing checks a commit.
+already set to something else, and says how to proceed for the config that
+holds it (this clone's, or a global one that a clone setting would
+override). There is no CI check: without the hook installed, nothing checks a
+commit.
 
 ### What the hook does
 

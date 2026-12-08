@@ -929,11 +929,17 @@ class HookTest(TempRepoCase):
 
 
 class InstallHooksTest(TempRepoCase):
-    def run_install(self):
+    def run_install(self, env=None):
         shutil.copytree(SCRIPTS, self.repo.path / "scripts", dirs_exist_ok=True,
                         ignore=shutil.ignore_patterns("__pycache__"))
         return subprocess.run(["sh", "scripts/install_hooks.sh"], cwd=self.repo.path,
-                              capture_output=True, text=True)
+                              capture_output=True, text=True,
+                              env=dict(os.environ, **(env or {})))
+
+    def global_hooks_path(self, value):
+        path = self.tmp / "global.gitconfig"
+        path.write_text("[core]\n\thooksPath = %s\n" % value)
+        return {"GIT_CONFIG_GLOBAL": str(path)}
 
     def test_sets_hooks_path(self):
         result = self.run_install()
@@ -948,6 +954,28 @@ class InstallHooksTest(TempRepoCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("elsewhere", result.stderr)
         self.assertEqual(self.repo.git("config", "core.hooksPath").stdout.strip(), "elsewhere")
+
+    def test_local_refusal_names_local_unset(self):
+        self.repo.git("config", "core.hooksPath", "elsewhere")
+        result = self.run_install()
+        self.assertIn("in the local git config", result.stderr)
+        self.assertIn("git config --local --unset core.hooksPath", result.stderr)
+
+    def test_refuses_global_hooks_path_with_scope_advice(self):
+        env = self.global_hooks_path("/somewhere/hooks")
+        result = self.run_install(env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("'/somewhere/hooks' in the global git config", result.stderr)
+        self.assertIn("run: git config core.hooksPath scripts/hooks", result.stderr)
+        self.assertNotIn("--unset", result.stderr)
+        self.assertEqual(self.repo.git("config", "--local", "core.hooksPath",
+                                       check=False).stdout.strip(), "")
+
+    def test_local_value_over_global_is_accepted(self):
+        env = self.global_hooks_path("/somewhere/hooks")
+        self.repo.git("config", "core.hooksPath", "scripts/hooks")
+        result = self.run_install(env)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 # --------------------------------------------------------------------------
