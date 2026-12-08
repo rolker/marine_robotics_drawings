@@ -81,3 +81,53 @@ Consequence for the plan: with no CI, nothing checks a commit made without the h
 **Plan**: `.agent/work-plans/issue-4/plan.md` at `1d79f6d`
 
 One stdlib Python script (fill, export, check) plus a versioned plain git pre-commit hook. The PNG carries a tEXt fingerprint of the SVG minus its metadata, so backfill does not force re-exports. An old unfingerprinted PNG passes only while its SVG's drawing is unchanged from HEAD. Four open questions for the owner (Q1-Q4).
+
+## Plan Review
+**Status**: complete
+**When**: 2026-12-08 10:10 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: needs-work
+
+**Issue**: #4 — Automate PNG export and check SVG author, copyright and licence metadata
+**Plan**: `.agent/work-plans/issue-4/plan.md` at `1d79f6d`
+**Branch**: `feature/issue-4`
+
+### Evaluation
+
+| Dimension | Verdict | Notes |
+|---|---|---|
+| Scope | Good | 4 new files, 3 edits, plus a separate 16-SVG metadata-only backfill commit. Right size for one branch or two PRs. |
+| Issue alignment | Needs work | Every "Decided" item and every parked item is covered. Serves: "Project has no goals or design document: none. In plain terms, it keeps each drawing's PNG and its authorship and licence metadata trustworthy." (checked: `project_setting.sh doc ... goals/design` both unset; not flagged). But the reasoning behind the fingerprint, and Q1, Q2 and Q4 as put to the owner, rest on a premise that does not hold (findings 1 and 2). |
+| File targeting | Good | Files are right. The workspace's `test=none` setting is a consequence held outside this repo (finding 4). |
+| Consequences | Needs work | `satellite.svg` needs a PNG in the backfill commit itself, not "when next changed" (finding 2). |
+| Principle alignment | Good | Stdlib only, one hook, check never rewrites; tests planned for each check rule; prior art (Inkscape CLI, the pre-commit framework) looked at and taken or rejected with reasons; design picture: none, stated. |
+| ADR compliance | Good | ADR-0004/0005: local hook only, no CI, is the owner's recorded decision; the plan notes it in the README. Nothing else applies. |
+| ROS conventions | N/A | Drawings repo, no ROS code. |
+
+### Findings
+
+1. **[Issue alignment / Consequences] Major: an Inkscape save changes the fingerprint, so typing a title forces a re-export.** Step 4 removes `<metadata>` so that "a title typed later does not change the picture". Checked here: `ben_top.svg` round-tripped through Inkscape 1.2.2 (headless `--export-type=svg`) changes bytes outside `<metadata>`: the `xmlns:*` declarations are reordered, `sodipodi:namedview` gains `inkscape:showpageshadow`, `inkscape:pagecheckerboard` and `inkscape:deskcolor`, and `sodipodi:docname` changes. The metadata-stripped sha256 went from `052c28dd6783` to `6149f4e57cab`. A real GUI save will also rewrite `inkscape:version` and the namedview zoom, centre and window position. So once the owner types the 16 titles in Inkscape (Q1's recommended order), every one of the 15 unfingerprinted PNGs fails step 5's "drawing unchanged since HEAD" rule and must be re-exported at 300 DPI. Every later open-and-save in Inkscape, even with no drawing change, also asks for a re-export. The unit test "fingerprint ignores metadata edits" would pass against a hand-edited fixture while the real workflow fails. Q2 asks the owner to choose "exclude metadata so the old PNGs need no re-export" over a whole-file hash. As written, that saves re-exports only if the backfill and titles go in without Inkscape touching the file, which contradicts the issue's decided "the author types titles in Inkscape". Open questions for the owner, not a prescription: accept that typing titles re-exports all 15, in which case the exclusion buys little over a whole-file hash; or widen what the fingerprint ignores (Inkscape view state, version, namespace order), which means a canonical-XML fingerprint, not a byte one; or have the titles filled outside Inkscape. Q1 and Q2 should be put to the owner again with this stated.
+2. **[Consequences] Moderate: `satellite.svg` fails the backfill commit.** Q4 says `satellite.svg` "will fail the check once it is next changed". The backfill (step 7) changes it, so with the hook installed the backfill commit fails on a missing `satellite.png`, whatever happens with the titles. Step 7's claim that the backfill needs no export is true for 15 files, not 16. Q4 should be re-asked as: is `satellite.png` exported in the backfill commit, or is `satellite.svg` left out of the backfill?
+3. **[Issue alignment] Minor: `fill` must treat the self-closing empty form as empty.** `nautilus.svg` already has `<dc:title />`, and an Inkscape 1.2.2 save turns every `<dc:title></dc:title>` into `<dc:title />`. Fill and check should treat `<x/>`, `<x></x>` and whitespace-only content as empty for every field. Add a fixture for each form to the step 8 tests.
+4. **[Consequences] Minor: the workspace setting `test=none` goes stale.** `projects.d/marine_robotics_drawings` records `build=none` and `test=none`, and `.agents/README.md` quotes that. The plan adds a test command (`python3 -m unittest discover -s tests`) and updates the agent guide but not the setting. The setting lives in the workspace repo, so it is a follow-up there (`project_setting.sh set marine_robotics_drawings test=...`), listed in the plan's Consequences table.
+5. **[Issue alignment] Minor: the licence check only tests presence.** Step 5 fails when the licence is "missing or empty". The issue fixes CC BY-SA 4.0 as repo policy, so a different licence URL would pass. Either the check compares the `rdf:resource` with the constant, or the plan says why presence is enough.
+6. **[Issue alignment] Nit: the rights wording and the year.** `rights` comes from the author file and is the same for every drawing, while `dc:date` is per file. If the owner's rights wording contains a year, every drawing gets that year. The README section on the author file should say whether the rights wording carries a year.
+7. **[File targeting] Nit: test plumbing.** `tests/test_drawings.py` has to import `scripts/drawings.py`, which is not a package (sys.path or importlib), and the temporary git repos need a committer identity of their own so they do not depend on the environment. Small, but the plan names the test command, so it should work from a clean shell.
+8. **[Approach] Nit: wording in step 5.** "`<name>.png` is not also in the commit's tree (staged or already in HEAD) and is missing" reads as a double condition. The intent seems to be "the PNG is not in the index". Also say that the PNG, like the SVG, is read from the index (`git show :<name>.png`), and that a PNG staged alone is not compared with its committed SVG (a known gap; fine if stated).
+
+Checked and fine: `git rev-parse --git-common-dir` returns a path relative to the cwd (`../.git` from a subdirectory of the main clone), so `Path(...).resolve()` is right if the subprocess shares Python's cwd. A relative `core.hooksPath` resolves per worktree (git 2.43). No non-sample hooks exist in `.git/hooks` that `core.hooksPath` would silently disable. Python 3.12 has `tomllib`. Inkscape 1.2.2 is installed. The repository is not shallow. All 16 SVGs already declare `dc`, `cc` and `rdf`.
+
+### Summary
+
+The plan covers every decision on the issue with a small stdlib design and good tests. Its central rule, a fingerprint that ignores metadata so the old PNGs survive, does not hold once Inkscape saves a file, and Inkscape is how the issue says titles get typed. Q1, Q2 and Q4 need to go back to the owner with that and the `satellite.svg` timing stated before implementation.
+
+### Recommended Actions
+
+- [ ] Restate Q2 and Q1 to the owner with finding 1's evidence: typing titles in Inkscape changes the metadata-stripped fingerprint, so it re-exports all 15 PNGs unless the fingerprint ignores more, or titles are typed outside Inkscape.
+- [ ] Restate Q4: `satellite.svg` blocks the backfill commit itself; export `satellite.png` in that commit, or leave the file out of the backfill.
+- [ ] Treat self-closing and whitespace-only fields as empty in fill and check, with tests.
+- [ ] Add the workspace `test=` setting update to the Consequences table as a follow-up in the workspace repo.
+- [ ] Decide whether the check compares the licence URL with the repo constant.
+- [ ] README: say whether the rights wording carries a year.
+- [ ] Tests: state how `drawings.py` is imported and give the temporary repos their own git identity.
+- [ ] Rewrite step 5's PNG presence rule plainly, and say that PNGs are read from the index.
