@@ -586,3 +586,20 @@ No GitHub reviews, conversation comments or CI checks on the pushed head 625ce30
 Owner's answers at the findings checkpoint (Integrated Review 6110142, three open suggestions S1-S3):
 - S1 (dialog F5), "Yes, overwrite own": the hook may overwrite a working-tree PNG that carries a fingerprint from an earlier export of the same drawing (its own output), while still refusing a PNG with unstaged changes that carries no fingerprint or another drawing's.
 - S2, S3 (dialog F6, F7), "One last fix round": catch ValueError for multi-byte encodings in read_fields and report a message; correct the README's date wording (a renamed drawing gets the year of the rename).
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-08 13:17 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #5 at `42144b6`
+**Addressed**: Integrated Review at `bb44eab` (2026-12-08 13:09 -05:00)
+**Commits**: 58bc789, 6e97d3a, 42144b6
+
+### Actions
+- [x] S1: the hook replaces a working-tree PNG with unstaged changes that holds an earlier export's fingerprint, and names it in the message. The fingerprint hashes the drawing's content, not its name, so it cannot tie a PNG to its drawing; the rule used is: a regular-file PNG with a well-formed (64-hex) fingerprint that is not the current fingerprint (index or working tree) of another tracked drawing. Still refused, with a reason per PNG: no fingerprint, malformed fingerprint, another drawing's fingerprint, symlink or unreadable PNG. README hook text updated, including that a hand edit in a program that keeps PNG text chunks keeps the fingerprint and should be staged first. New tests: test_earlier_export_not_staged_is_replaced and test_earlier_export_of_committed_png_is_replaced (fail on the old code), plus guards for another drawing's, a malformed and a symlinked PNG — `scripts/drawings.py` unstaged_pngs, other_drawings_fingerprints, check; `README.md` hook step 3 (42144b6)
+- [x] S2: ValueError (multi-byte encodings such as shift_jis, utf-7) caught in read_fields, _blank_node and fill_bytes' re-parse, reported as "cannot read the XML"; fill now prefixes the drawing's name. Tests test_multi_byte_encoding_reported_without_traceback and test_multi_byte_encoding_on_command_line_has_no_traceback fail on the old code — `scripts/drawings.py:255` (58bc789)
+- [x] S3: README states the date is the year the drawing's path was first added; a renamed drawing gets the year of the rename, a copy the year it was added. Tests test_year_of_renamed_drawing_is_the_rename_year (pins the behaviour; passes on old code too) and test_readme_states_the_date_rule (fails on the old README) — `README.md:82` (6e97d3a)
+
+### Checks
+- `python3 -m unittest discover -s tests`: "Ran 114 tests in 5.281s" / "OK" (no skips; real headless Inkscape export tests included).
