@@ -895,7 +895,7 @@ class HookTest(TempRepoCase):
         self.repo.add("a.svg")
         result = self.commit(self.env)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("git add a.png", result.stderr)
+        self.assertIn("git --literal-pathspecs add -- a.png", result.stderr)
         png = self.repo.read("a.png")
         self.assertEqual(drawings.png_get_text(png, drawings.PNG_FINGERPRINT_KEY),
                          drawings.fingerprint(svg))
@@ -911,8 +911,39 @@ class HookTest(TempRepoCase):
         self.repo.add("my boat.svg")
         result = self.commit(self.env)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("git add 'my boat.png'", result.stderr)
+        self.assertIn("git --literal-pathspecs add -- 'my boat.png'", result.stderr)
         self.assertTrue((self.repo.path / "my boat.png").is_file())
+
+    def test_git_add_hint_stages_exactly_the_named_png(self):
+        # As a pathspec, "a[1].png" would match a1.png and not itself.
+        self.repo.write("a1.png", make_png())
+        self.repo.write("a[1].svg", make_svg(COMPLETE))
+        self.repo.add("a[1].svg")
+        result = self.commit(self.env)
+        self.assertNotEqual(result.returncode, 0)
+        hint = result.stderr.strip().splitlines()[-1].strip()
+        self.assertEqual(hint, "git --literal-pathspecs add -- 'a[1].png'")
+        subprocess.run(hint, shell=True, cwd=self.repo.path, check=True)
+        self.assertEqual(sorted(self.staged()), ["a[1].png", "a[1].svg"])
+
+    def test_export_passes_inkscape_an_absolute_path(self):
+        self.repo.write("-x.svg", make_svg(COMPLETE))
+        saved_cwd = os.getcwd()
+        saved_log = os.environ.get("FAKE_INKSCAPE_LOG")
+        os.environ["FAKE_INKSCAPE_LOG"] = str(self.log)
+        try:
+            os.chdir(self.repo.path)
+            drawings.export_png(Path("./-x.svg"), str(self.bin / "inkscape"))
+        finally:
+            os.chdir(saved_cwd)
+            if saved_log is None:
+                os.environ.pop("FAKE_INKSCAPE_LOG", None)
+            else:
+                os.environ["FAKE_INKSCAPE_LOG"] = saved_log
+        svg_arg = self.log.read_text().split()[-1]
+        self.assertTrue(Path(svg_arg).is_absolute(), svg_arg)
+        self.assertEqual(Path(svg_arg).resolve(), (self.repo.path / "-x.svg").resolve())
+        self.assertTrue((self.repo.path / "-x.png").is_file())
 
     def test_metadata_failure_exports_nothing(self):
         self.repo.write("a.svg", make_svg(EMPTY))

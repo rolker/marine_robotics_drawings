@@ -738,7 +738,9 @@ def export_png(svg, exe):
         try:
             result = subprocess.run(
                 [exe, "--export-type=png", "--export-filename=%s" % out,
-                 "--export-dpi=%d" % EXPORT_DPI, "--export-area-page", str(svg)],
+                 "--export-dpi=%d" % EXPORT_DPI, "--export-area-page",
+                 # Absolute, so a name starting with "-" is not read as an option.
+                 str(svg.absolute())],
                 capture_output=True, stdin=subprocess.DEVNULL, timeout=EXPORT_TIMEOUT)
         except subprocess.TimeoutExpired:
             raise DrawingsError("Inkscape did not finish exporting %s within %d s"
@@ -877,7 +879,8 @@ def check(files=(), export_stale=False, cwd="."):
         export_png(root / rel, exe)
         pngs.append(rel[:-4] + ".png")
     print("Exported %d PNG(s) for the staged drawings. Look at them, stage them\n"
-          "and commit again:\n  git add %s" % (len(pngs), shell_args(pngs)),
+          "and commit again:\n  git --literal-pathspecs add -- %s"
+          % (len(pngs), shell_args(pngs)),
           file=sys.stderr)
     return 1
 
