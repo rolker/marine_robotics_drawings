@@ -37,5 +37,26 @@ if [ -n "$line" ] && [ "$current" != "scripts/hooks" ]; then
     esac
     exit 1
 fi
+if [ -z "$line" ]; then
+    # Hooks in the git directory stop running once core.hooksPath is set.
+    # Git runs only executable hooks; the *.sample files are examples.
+    hooks_dir=$(git rev-parse --git-path hooks)
+    active=""
+    if [ -d "$hooks_dir" ]; then
+        for hook in "$hooks_dir"/*; do
+            case $hook in *.sample) continue ;; esac
+            if [ -f "$hook" ] && [ -x "$hook" ]; then
+                active="$active ${hook##*/}"
+            fi
+        done
+    fi
+    if [ -n "$active" ]; then
+        echo "$hooks_dir holds hooks that would stop running once core.hooksPath" >&2
+        echo "is set:$active" >&2
+        echo "Move them out of that directory (or combine them with the hooks in" >&2
+        echo "scripts/hooks by hand) and run this again. Nothing changed." >&2
+        exit 1
+    fi
+fi
 git config core.hooksPath scripts/hooks
 echo "Installed: core.hooksPath = scripts/hooks"

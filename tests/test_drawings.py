@@ -1525,6 +1525,34 @@ class InstallHooksTest(TempRepoCase):
                          "scripts/hooks")
         self.assertEqual(self.run_install().returncode, 0)  # idempotent
 
+    def git_dir_hook(self, name, executable=True):
+        hooks = Path(self.repo.git("rev-parse", "--absolute-git-dir").stdout.strip()) / "hooks"
+        hooks.mkdir(exist_ok=True)
+        hook = hooks / name
+        hook.write_text("#!/bin/sh\nexit 0\n")
+        hook.chmod(0o755 if executable else 0o644)
+        return hook
+
+    def test_refuses_when_git_dir_holds_an_active_hook(self):
+        self.git_dir_hook("pre-push")
+        result = self.run_install()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("pre-push", result.stderr)
+        self.assertIn("would stop running", result.stderr)
+        self.assertEqual(self.repo.git("config", "core.hooksPath", check=False).stdout, "")
+
+    def test_samples_and_non_executable_files_are_not_active_hooks(self):
+        self.git_dir_hook("pre-commit.sample")
+        self.git_dir_hook("post-commit", executable=False)
+        result = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_already_installed_ignores_git_dir_hooks(self):
+        self.repo.git("config", "core.hooksPath", "scripts/hooks")
+        self.git_dir_hook("pre-push")
+        result = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_refuses_other_hooks_path(self):
         self.repo.git("config", "core.hooksPath", "elsewhere")
         result = self.run_install()

@@ -26,7 +26,9 @@ so the main clone and its worktrees all use the hook (a worktree needs a branch
 that contains `scripts/hooks`). It refuses to change a `core.hooksPath` that is
 already set to something else, and says how to proceed for the config that
 holds it (this clone's, or a global one that a clone setting would
-override). There is no CI check: without the hook installed, nothing checks a
+override). It also refuses while the git directory's own `hooks` folder holds
+an active hook (an executable file that is not a `*.sample`), since setting
+`core.hooksPath` would silently stop it, and lists them. There is no CI check: without the hook installed, nothing checks a
 commit.
 
 ### What the hook does
