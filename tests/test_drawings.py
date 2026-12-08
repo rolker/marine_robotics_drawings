@@ -459,6 +459,67 @@ class FillTest(TempRepoCase):
                     self.assertIn("complete, unchanged", out)
                     self.assertEqual(drawings.metadata_problems(new), [])
 
+    def fill_and_check_agree(self, original, filled):
+        """check and fill read original's title the same way: check reports
+        it empty exactly when fill writes it; the result then passes check
+        and nothing outside <metadata> changed."""
+        self.repo.write("a.svg", original)
+        says_empty = "missing or empty: title" in " ".join(drawings.metadata_problems(original))
+        self.assertEqual(says_empty, filled)
+        code, out, err = self.fill(titles=self.titles({"a.svg": "Caf\u00e9 boat"}))
+        self.assertEqual(code, 0, err)
+        new = self.repo.read("a.svg")
+        self.assertEqual(drawings.metadata_problems(new), [])
+        self.assertEqual(drawings.fingerprint(new), drawings.fingerprint(original))
+        if filled:
+            self.assertEqual(drawings.read_fields(new)["title"], "Caf\u00e9 boat")
+        else:
+            self.assertEqual(new, original)
+            self.assertIn("complete, unchanged", out)
+        return new
+
+    def latin1_svg(self, title_bytes):
+        svg = make_svg(without_field("title") + "\n        <dc:title>@@</dc:title>")
+        svg = svg.replace(b'encoding="UTF-8"', b'encoding="ISO-8859-1"')
+        return svg.replace(b"@@", title_bytes)
+
+    def dtd_svg(self, entity, title):
+        svg = make_svg(without_field("title") + "\n        <dc:title>%s</dc:title>" % title)
+        return svg.replace(b"?>\n", b'?>\n<!DOCTYPE svg [\n  <!ENTITY e "%s">\n]>\n'
+                           % entity.encode(), 1)
+
+    def test_non_utf8_drawing_with_raw_no_break_space(self):
+        new = self.fill_and_check_agree(self.latin1_svg(b"\xa0"), filled=True)
+        # Written in the drawing's own encoding (\xe9 is e-acute in ISO-8859-1).
+        self.assertIn(b"<dc:title>Caf\xe9 boat</dc:title>", new)
+
+    def test_non_utf8_drawing_with_title(self):
+        self.fill_and_check_agree(self.latin1_svg(b"Caf\xe9"), filled=False)
+
+    def test_dtd_entity_expanding_to_whitespace(self):
+        new = self.fill_and_check_agree(self.dtd_svg(" ", "&e;"), filled=True)
+        self.assertIn(b"<!ENTITY e", new)
+
+    def test_dtd_entity_expanding_to_text(self):
+        self.fill_and_check_agree(self.dtd_svg("Name", "&e;"), filled=False)
+
+    def test_unknown_encoding_reported_without_traceback(self):
+        svg = make_svg().replace(b'encoding="UTF-8"', b'encoding="no-such-codec"')
+        self.repo.write("a.svg", svg)
+        code, _, err = self.fill(titles=self.titles({"a.svg": "A boat"}))
+        self.assertEqual(code, "error")
+        self.assertIn("cannot read the XML", err)
+        self.assertEqual(self.repo.read("a.svg"), svg)
+        self.assertIn("cannot read the XML", drawings.metadata_problems(svg)[0])
+
+    def test_document_encoding(self):
+        decl = b'<?xml version="1.0" encoding="%s"?><svg/>'
+        self.assertEqual(drawings.document_encoding(b"<svg/>"), "utf-8")
+        self.assertEqual(drawings.document_encoding(decl % b"ISO-8859-1"), "ISO-8859-1")
+        for name in (b"UTF-16", b"no-such-codec"):
+            with self.assertRaisesRegex(drawings.DrawingsError, "which fill cannot edit"):
+                drawings.document_encoding(decl % name)
+
     def test_character_reference_in_agent_title_filled(self):
         children = without_field("creator") + (
             "\n        <dc:creator><cc:Agent><dc:title>&#x20;</dc:title></cc:Agent></dc:creator>")

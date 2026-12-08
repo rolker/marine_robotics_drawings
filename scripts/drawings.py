@@ -251,6 +251,8 @@ def read_fields(data):
         root = ET.fromstring(data)
     except ET.ParseError as e:
         raise DrawingsError("not well-formed XML: %s" % e)
+    except LookupError as e:  # an encoding Python does not know
+        raise DrawingsError("cannot read the XML: %s" % e)
     values = dict.fromkeys(FIELDS, "")
     meta = next((c for c in root if _local(c.tag) == "metadata"), None)
     work = meta.find(".//{%s}Work" % CC) if meta is not None else None
@@ -338,17 +340,44 @@ def _insert_children(data, node, children):
     return (pos, pos, body)
 
 
-def _blank_text(raw):
-    """True when raw, the bytes between a start and an end tag with no markup
-    in them, reads as empty the way read_fields reads a field: whitespace
-    once character references (&#x20;, &#9;, &#xA0;, ...) are decoded."""
-    if not raw.strip(b" \t\r\n"):
-        return True
+_PROBE = "drawings-fill-probe"
+
+
+def _blank_node(data, node):
+    """True when node's text reads as empty the way read_fields reads a
+    field. The whole document is parsed (a copy with a marker attribute on
+    node), so its declared encoding and DTD entities apply exactly as they
+    do for check: &#x20;, a no-break space, or an entity that expands to
+    whitespace are all empty."""
+    name_end = node.start + 1 + len(node.qname)
+    probe = data[:name_end] + b" " + _PROBE.encode() + b'=""' + data[name_end:]
     try:
-        text = ET.fromstring(b"<x>" + raw + b"</x>").text or ""
-    except ET.ParseError:
+        root = ET.fromstring(probe)
+    except (ET.ParseError, LookupError):
         return False
-    return not text.split()
+    for el in root.iter():
+        if _PROBE in el.attrib:
+            return not "".join(el.itertext()).split()
+    return False
+
+
+_XML_DECL_ENCODING = re.compile(
+    rb"""<\?xml[^>]*?\sencoding\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+
+
+def document_encoding(data):
+    """The encoding named in the XML declaration (UTF-8 when none). fill
+    edits bytes, so only encodings that write ASCII as ASCII are accepted."""
+    m = _XML_DECL_ENCODING.match(data)
+    name = (m.group(1) or m.group(2)).decode("ascii", "replace") if m else "utf-8"
+    try:
+        ascii_compatible = "<a/>".encode(name) == b"<a/>"
+    except (LookupError, UnicodeError):
+        ascii_compatible = False
+    if not ascii_compatible:
+        raise DrawingsError("the drawing declares encoding %r, which fill cannot "
+                            "edit; fill it by hand" % name)
+    return name
 
 
 def _set_content(data, node, content):
@@ -371,7 +400,7 @@ def _set_content(data, node, content):
     if b"<" in raw:
         raise DrawingsError("<%s> holds a comment, processing instruction or CDATA "
                             "but no text; fill it by hand" % node.qname.decode())
-    if not _blank_text(raw):
+    if not _blank_node(data, node):
         # read_fields found this field empty, so this should not happen.
         raise DrawingsError("<%s> holds %r, which fill does not read as empty; "
                             "fill it by hand" % (node.qname.decode(),
@@ -469,7 +498,11 @@ def fill_bytes(data, values):
     other field changed. Otherwise DrawingsError.
     """
     before = read_fields(data)
-    encoded = {f: escape(v, {'"': "&quot;"}).encode("utf-8") for f, v in values.items()}
+    # Values in the drawing's own encoding; a character it cannot hold is
+    # written as a character reference.
+    encoding = document_encoding(data)
+    encoded = {f: escape(v, {'"': "&quot;"}).encode(encoding, "xmlcharrefreplace")
+               for f, v in values.items()}
     root, meta = scan(data)
     if root.self_closing:
         raise DrawingsError("the <svg> element is empty")
@@ -514,7 +547,7 @@ def fill_bytes(data, values):
 
     try:
         ET.fromstring(new)
-    except ET.ParseError as e:
+    except (ET.ParseError, LookupError) as e:
         raise DrawingsError("internal check failed: the result would not be "
                             "well-formed XML (%s); nothing written" % e)
     if fingerprint(new) != fingerprint(data):
