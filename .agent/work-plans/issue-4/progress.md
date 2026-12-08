@@ -574,3 +574,15 @@ No GitHub reviews, conversation comments or CI checks on the pushed head 625ce30
 - [ ] (suggestion, Local Review @ `625ce30` covers bb44eab via bookkeeping) The README says a drawing's date is "the year the SVG was first committed". Since beea554 dropped --follow, a renamed drawing gets the year of the rename. The docstring says so; the README does not — `README.md:82`
 
 ### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 13:12 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: findings
+**Decision**: address
+
+Owner's answers at the findings checkpoint (Integrated Review 6110142, three open suggestions S1-S3):
+- S1 (dialog F5), "Yes, overwrite own": the hook may overwrite a working-tree PNG that carries a fingerprint from an earlier export of the same drawing (its own output), while still refusing a PNG with unstaged changes that carries no fingerprint or another drawing's.
+- S2, S3 (dialog F6, F7), "One last fix round": catch ValueError for multi-byte encodings in read_fields and report a message; correct the README's date wording (a renamed drawing gets the year of the rename).
