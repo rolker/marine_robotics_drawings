@@ -131,3 +131,20 @@ The plan covers every decision on the issue with a small stdlib design and good 
 - [ ] README: say whether the rights wording carries a year.
 - [ ] Tests: state how `drawings.py` is imported and give the temporary repos their own git identity.
 - [ ] Rewrite step 5's PNG presence rule plainly, and say that PNGs are read from the index.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 11:19 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: plan
+**Decision**: revise
+
+Owner's answers at the plan checkpoint (Plan Review verdict needs-work, at plan 1d79f6d):
+
+- Q1, on Plan Review F1 (an Inkscape save changes the metadata-stripped fingerprint): "Titles via the script". The owner gives the 16 titles to the fill command (e.g. as a list), so the backfill never goes through Inkscape and the old PNGs keep their fingerprint-less state unchanged. Later edits in Inkscape re-export normally. Keep the metadata-stripped byte fingerprint; no canonical-XML fingerprint.
+- Q2, hook behaviour: "Export, then stop". The pre-commit hook re-exports the PNGs for staged drawings with headless Inkscape (no window), then stops the commit so the owner sees and stages them. It never stages files itself. (The plan had a check-only hook.)
+- Q3, backfill: "Agent runs it in this PR". The owner creates author.toml and supplies the 16 titles; the agent runs fill, exports satellite.png in the same commit (Plan Review F2), and commits the backfill as a separate reviewable commit in this PR. The agent never creates or edits author.toml.
+- Q4, plan details, all approved: (a) a plain git hook installed by a script, not the pre-commit framework; (b) edit the agent guide .agents/README.md to describe the new scripts; (c) fold in the review's minor findings F3 (self-closing and whitespace-only elements count as empty), F5 (licence must be exactly the CC BY-SA 4.0 URL), F6 (no year in the shared rights wording; the year comes from the per-file date), F7 (test import and temporary-repo identity), F8 (clearer PNG rule, PNGs read from the index).
+
+Review F4 (the workspace's test=none setting for this project) is outside this repo; the host raises it with the owner separately.
