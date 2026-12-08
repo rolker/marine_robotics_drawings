@@ -365,3 +365,26 @@ All five round-1 findings were addressed, in 2645257..adc0913. Checks: flake8 E/
 - `python3 -m unittest discover -s tests`: `Ran 91 tests in 3.380s` / `OK` (no skips; headless Inkscape export tests ran)
 - `python3 scripts/drawings.py check` on the 15 filled drawings: exit 0
 - No drawing SVG or PNG, author.toml or titles file touched; annotated_drix_image.svg untouched.
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-08 12:11 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+**Dispatch**: resumed (agent a0acf26d7bb1c07d4, resume 2 of 3)
+
+**Branch**: feature/issue-4 at `6fa2c71`
+**Base**: origin/main
+**Depth**: Deep (reason: whole-branch diff, 29 files, over 2,900 lines changed)
+**Must-fix**: 0 | **Suggestions**: 2
+**Round**: 3 | **Ship**: recommended — no must-fix findings; remaining suggestions can be applied or tracked
+
+Both round-2 must-fix items are fixed. The installer now tolerates only exit 1; the adversarial subagent checked this under dash and bash. The pasted hints now use placeholders without angle brackets. The four code suggestions were done with tests. The round-2 bulk-fill suggestion is moot: the owner decided to stamp annotated_drix_image.svg as his for now (6fa2c71, metadata only, date 2022, PNG unchanged).
+
+Checks: `python3 -m unittest discover -s tests` ran 91 tests OK. `drawings.py check *.svg` exits 0 on all 16. `sh -n` passes. flake8 E/W/F shows test-only E501/E741 (no project linter config; not listed).
+
+Specialists: a fresh Claude adversarial subagent; Gemini on the full branch diff (complete); Codex on the diff since b14927a (complete). The handoff did not say "no cross-model reviewers", so this was a full read, not the narrow round-3 check. Dropped as exotic, safely refused, or covered by the owner's decision: Codex's must-fix claims (worktree/command-scope hooksPath, predictable `.fill-tmp`, a PNG with no IHDR/IDAT, a second RDF prefix, which is now refused cleanly) and its photo-credit note on annotated_drix_image.svg (the owner deferred that); Gemini's titles-key normalisation, CRC, and non-atomic PNG write.
+
+### Findings
+- [ ] (suggestion) A field whose only content is a character reference (`<dc:title>&#x20;</dc:title>`) reads as empty, but fill refuses it with "holds a comment, processing instruction or CDATA". The refusal is safe; the message is wrong. Name character references in it, or fill such fields as whitespace — `scripts/drawings.py:355`
+- [ ] (suggestion) The owner's decision to stamp annotated_drix_image.svg is in the commit message and the agent guide, but not on the progress timeline. The earlier Checkpoints still say the file is left out. Append a Checkpoint quoting the decision, and close the round-2 bulk-fill box as moot — `.agent/work-plans/issue-4/progress.md`
