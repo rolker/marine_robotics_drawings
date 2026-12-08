@@ -384,6 +384,39 @@ class FillTest(TempRepoCase):
         self.assertIn("child elements", err)
         self.assertEqual(self.repo.read("a.svg"), original)
 
+    def assert_refused(self, children, message, titles=None):
+        original = make_svg(children)
+        self.repo.write("a.svg", original)
+        code, _, err = self.fill(titles=titles or self.titles({"a.svg": "A boat"}))
+        self.assertEqual(code, "error")
+        self.assertIn(message, err)
+        self.assertNotIn("Traceback", err)
+        self.assertEqual(self.repo.read("a.svg"), original)
+
+    def test_field_holding_only_markup_refused(self):
+        for field, xml in (("title", "<dc:title><!-- to do --></dc:title>"),
+                           ("date", "<dc:date><![CDATA[ ]]></dc:date>"),
+                           ("creator", "<dc:creator><?pi x?></dc:creator>"),
+                           ("rights", "<dc:rights><cc:Agent><dc:title><!-- x -->"
+                                      "</dc:title></cc:Agent></dc:rights>")):
+            with self.subTest(field=field):
+                children = without_field(field) + "\n        " + xml
+                self.assert_refused(children, "holds a comment, processing instruction")
+
+    def test_licence_under_second_rdf_prefix_refused_cleanly(self):
+        children = (without_field("license") + '\n        <cc:license '
+                    'xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" r:resource="" />')
+        self.assert_refused(children, "would not be well-formed XML")
+
+    def test_control_character_in_title_refused(self):
+        path = self.tmp / "titles.toml"
+        path.write_text('[titles]\n"a.svg" = "A \\u0001 boat"\n')
+        self.assert_refused(EMPTY, "control character", titles=str(path))
+
+    def test_control_character_in_author_refused(self):
+        self.repo.write("author.toml", 'creator = "Ann\\u0007"\nrights = "Copyright Ann"\n')
+        self.assert_refused(without_field("creator"), "control character")
+
     def test_guard_refuses_dropped_metadata_element(self):
         def wholesale(data, node, field, value):
             return (node.start, node.end,

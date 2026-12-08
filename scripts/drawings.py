@@ -59,6 +59,9 @@ QNAMES = {"title": b"dc:title", "date": b"dc:date", "creator": b"dc:creator",
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
+# Characters XML 1.0 cannot hold, even escaped.
+_NOT_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+
 
 class DrawingsError(Exception):
     """A refusal or failure, reported to the user without a traceback."""
@@ -337,7 +340,8 @@ def _insert_children(data, node, children):
 def _set_content(data, node, content):
     """One edit making content the whole content of node. The start tag and
     its attributes are kept; a self-closing node gains an end tag. A node
-    with child elements is refused rather than emptied."""
+    with child elements, or with other markup (a comment, a processing
+    instruction, CDATA) between its tags, is refused rather than emptied."""
     if node.children:
         raise DrawingsError("<%s> has child elements but no text; fill it by hand"
                             % node.qname.decode())
@@ -347,6 +351,9 @@ def _set_content(data, node, content):
             cut -= 1
         return (cut, node.open_end, b">" + content + b"</" + node.qname + b">")
     close = data.rfind(b"</", node.open_end, node.end)
+    if data[node.open_end:close].strip(b" \t\r\n"):
+        raise DrawingsError("<%s> holds a comment, processing instruction or CDATA "
+                            "but no text; fill it by hand" % node.qname.decode())
     return (node.open_end, close, content)
 
 
@@ -483,6 +490,11 @@ def fill_bytes(data, values):
                     data, work, [_field_xml(f, encoded[f], inner) for f in append]))
     new = _apply(data, edits)
 
+    try:
+        ET.fromstring(new)
+    except ET.ParseError as e:
+        raise DrawingsError("internal check failed: the result would not be "
+                            "well-formed XML (%s); nothing written" % e)
     if fingerprint(new) != fingerprint(data):
         raise DrawingsError("internal check failed: bytes outside <metadata> "
                             "would change; nothing written")
@@ -528,6 +540,9 @@ def load_author(cwd="."):
         if not isinstance(doc.get(key), str) or not doc[key].strip():
             raise DrawingsError("%s: '%s' is missing or empty\n%s"
                                 % (path, key, AUTHOR_HELP.format(path=path)))
+        if _NOT_XML.search(doc[key]):
+            raise DrawingsError("%s: '%s' holds a control character that SVG "
+                                "metadata cannot store" % (path, key))
     return {"creator": doc["creator"].strip(), "rights": doc["rights"].strip()}
 
 
@@ -548,6 +563,9 @@ def load_titles(path, root):
             errors.append("  %s: no such SVG in %s" % (key, root))
         elif not isinstance(value, str) or not value.strip():
             errors.append("  %s: the title is empty" % key)
+        elif _NOT_XML.search(value):
+            errors.append("  %s: the title holds a control character that SVG "
+                          "metadata cannot store" % key)
     if errors:
         raise DrawingsError("titles file %s has errors; nothing written:\n%s"
                             % (path, "\n".join(errors)))

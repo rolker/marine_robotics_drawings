@@ -109,7 +109,8 @@ python3 scripts/drawings.py check [name.svg ...]
 ```
 
 `fill` fills only empty fields (absent, `<x/>`, `<x></x>` or whitespace) and
-never overwrites one. The licence is fixed by the repository (CC BY-SA 4.0).
+never overwrites one; a field holding only a comment or other markup is left
+for you to fill by hand. The licence is fixed by the repository (CC BY-SA 4.0).
 If any drawing lacks a title, or the author file is missing when creator or
 rights need filling, it writes nothing and says what is missing. Export
 ignores the export path Inkscape stores inside the SVG; `<name>.svg` always
