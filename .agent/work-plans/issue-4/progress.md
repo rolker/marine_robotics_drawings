@@ -206,3 +206,17 @@ The revision carries out every owner answer from the plan checkpoint and resolve
 - [ ] Declare missing namespaces on the inserted `<metadata>` element; make fill's post-write check a fingerprint comparison.
 - [ ] Define "matches no SVG" for titles-file keys and the handling of entries for already-titled drawings; backfill every `*.svg` present.
 - [ ] Run the `author.toml` refusal independently of staged SVGs, with a test.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 11:27 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: plan
+**Decision**: proceed
+
+Owner's answers at the plan checkpoint (second Plan Review verdict ready, at plan d426dbc):
+
+- Q1: "Proceed with fixes". The implementer fixes the second review's minor findings as part of implementation: renamed SVGs must be checked (review finding 3: include R in the diff filter or use --no-renames, with a test); namespaces for an inserted metadata block are declared on the inserted <metadata> element, and the post-write guard is a before/after fingerprint comparison (finding 4); titles-file rules for re-runs and subsets are defined, and the backfill covers every *.svg present rather than a fixed 16 (finding 5); the refusal to commit author.toml runs even when no SVG is staged, with a test (finding 6). Finding 1 (issue Decided section) was done by the host before this checkpoint.
+- Q2, hook install: "Agent, during this PR". The agent runs install_hooks.sh in the owner's clone before the backfill commit, so the hook checks that commit.
+- Q3, the four SVGs with embedded raster images of unrecorded source (annotated_drix_image.svg, mobile_lab.svg, nui.svg, nui-drix-nautilus.svg): "Tell me per file". The owner will say per file which are his; files that are not his get a different rights note. Until the host relays those answers, the backfill must not stamp these four files.
