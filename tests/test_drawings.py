@@ -527,6 +527,49 @@ class FillTest(TempRepoCase):
         self.assertEqual(self.repo.read("a.svg"), bad)
 
 
+class ErrorMessageTest(TempRepoCase):
+    """Failures are reported as messages, not tracebacks."""
+
+    def test_fill_missing_file(self):
+        code, _, err = self.fill(["nope.svg"])
+        self.assertEqual(code, "error")
+        self.assertIn("nope.svg: no such file", err)
+
+    def test_fill_directory(self):
+        (self.repo.path / "d.svg").mkdir()
+        code, _, err = self.fill(["d.svg"])
+        self.assertEqual(code, "error")
+        self.assertIn("d.svg: no such file", err)
+
+    def test_command_line_has_no_traceback(self):
+        result = subprocess.run([sys.executable, str(SCRIPTS / "drawings.py"), "fill", "nope.svg"],
+                                cwd=self.repo.path, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("drawings.py: nope.svg: no such file", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+    def test_export_timeout(self):
+        slow = self.tmp / "slow-inkscape"
+        slow.write_text("#!/bin/sh\nexec sleep 10\n")
+        slow.chmod(0o755)
+        svg = self.repo.write("a.svg", make_svg(COMPLETE))
+        saved = drawings.EXPORT_TIMEOUT
+        drawings.EXPORT_TIMEOUT = 0.5
+        try:
+            with self.assertRaisesRegex(drawings.DrawingsError, "did not finish exporting"):
+                drawings.export_png(svg, str(slow))
+        finally:
+            drawings.EXPORT_TIMEOUT = saved
+        self.assertFalse((self.repo.path / "a.png").exists())
+
+    def test_export_cannot_run_inkscape(self):
+        broken = self.tmp / "not-executable"
+        broken.write_text("")
+        svg = self.repo.write("a.svg", make_svg(COMPLETE))
+        with self.assertRaisesRegex(drawings.DrawingsError, "cannot run"):
+            drawings.export_png(svg, str(broken))
+
+
 class AuthorFileTest(TempRepoCase):
     def test_found_from_linked_worktree(self):
         self.repo.write("README", "x")

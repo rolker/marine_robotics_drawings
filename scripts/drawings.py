@@ -39,6 +39,7 @@ from xml.sax.saxutils import escape
 
 LICENSE_URL = "https://creativecommons.org/licenses/by-sa/4.0/"
 EXPORT_DPI = 300
+EXPORT_TIMEOUT = 600  # seconds for one Inkscape export
 PNG_FINGERPRINT_KEY = "drawings-svg-sha256"
 AUTHOR_FILE = "author.toml"
 
@@ -570,7 +571,12 @@ def fill(files=(), titles_path=None, cwd="."):
         rel = relative_to_root(root, path)
         if not rel.lower().endswith(".svg"):
             raise DrawingsError("%s is not an SVG" % rel)
-        data = path.read_bytes()
+        if not path.is_file():
+            raise DrawingsError("%s: no such file; nothing written" % rel)
+        try:
+            data = path.read_bytes()
+        except OSError as e:
+            raise DrawingsError("cannot read %s: %s; nothing written" % (rel, e.strerror or e))
         current = read_fields(data)
         needed = [f for f in FIELDS if not current[f]]
         if "title" in needed and (titles is None or rel not in titles):
@@ -611,9 +617,13 @@ def fill(files=(), titles_path=None, cwd="."):
             raise DrawingsError("%s: %s" % (rel, e))
     for path, rel, new, needed in writes:
         tmp = path.with_name("." + path.name + ".fill-tmp")
-        tmp.write_bytes(new)
-        shutil.copymode(path, tmp)
-        os.replace(tmp, path)
+        try:
+            tmp.write_bytes(new)
+            shutil.copymode(path, tmp)
+            os.replace(tmp, path)
+        except OSError as e:
+            tmp.unlink(missing_ok=True)
+            raise DrawingsError("cannot write %s: %s" % (rel, e.strerror or e))
         print("%s: filled %s" % (rel, ", ".join(LABELS[f] for f in needed)))
     return 0
 
@@ -707,10 +717,16 @@ def export_png(svg, exe):
     png = svg.with_suffix(".png")
     with tempfile.TemporaryDirectory() as tmpdir:
         out = Path(tmpdir) / "export.png"
-        result = subprocess.run(
-            [exe, "--export-type=png", "--export-filename=%s" % out,
-             "--export-dpi=%d" % EXPORT_DPI, "--export-area-page", str(svg)],
-            capture_output=True, stdin=subprocess.DEVNULL, timeout=600)
+        try:
+            result = subprocess.run(
+                [exe, "--export-type=png", "--export-filename=%s" % out,
+                 "--export-dpi=%d" % EXPORT_DPI, "--export-area-page", str(svg)],
+                capture_output=True, stdin=subprocess.DEVNULL, timeout=EXPORT_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            raise DrawingsError("Inkscape did not finish exporting %s within %d s"
+                                % (svg, EXPORT_TIMEOUT))
+        except OSError as e:
+            raise DrawingsError("cannot run %s to export %s: %s" % (exe, svg, e))
         if result.returncode != 0 or not out.is_file():
             raise DrawingsError("Inkscape could not export %s:\n%s" % (
                 svg, result.stderr.decode(errors="replace").strip()))
@@ -872,6 +888,10 @@ def main(argv=None):
             return export(args.files)
         return check(args.files, args.export)
     except DrawingsError as e:
+        print("drawings.py: %s" % e, file=sys.stderr)
+        return 1
+    except OSError as e:
+        # A file-system failure not caught above: report it without a traceback.
         print("drawings.py: %s" % e, file=sys.stderr)
         return 1
 
