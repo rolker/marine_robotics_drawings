@@ -676,3 +676,23 @@ Owner's answers at the findings checkpoint (Integrated Review a3df0ab, two open 
 
 ### Noted, not changed
 - `staged_paths` (`scripts/drawings.py:115`) still decodes staged names strictly, so staging a file whose name is not UTF-8 would stop the hook with a traceback. That path existed before this PR and is outside this finding.
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-08 13:31 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+**Dispatch**: resumed (agent a3d31a4defbe827e9, resume 3 of 3)
+
+**PR**: #5 at `b59acc4`
+**Depth**: Deep (reason: whole-PR diff, 29 files, over 14,000 lines changed; fix-round re-review classified on the whole diff)
+**Must-fix**: 0 | **Suggestions**: 1
+
+Re-review of 0d5914d (S2 of the review at af2e74b) and the bookkeeping commits 812b360 and b59acc4; S1 was closed by the owner ("Keep current rule"). S2 is fixed: scan, _bindings and the _set_content messages decode drawing bytes with replacement, and the other-drawings lookup reads tracked names with os.fsdecode. Replacement decoding in _bindings changes no decision: the expected prefixes and URIs are ASCII, so a name or URI holding U+FFFD can never match one. The one defect left is the same class of strict decode, on the hook's first step, as judged on this PR (the whole script is new here). It is a one-line fix; nothing else remains.
+
+Checks: `python3 -m unittest discover -s tests` ran 118 tests OK. `drawings.py check *.svg` exits 0. flake8 E/W/F shows only test-file E501/E741 (no project linter config; not listed). No GitHub reviews, comments or CI checks on b59acc4.
+
+Specialists: a fresh Claude adversarial subagent on 0d5914d with the full files; Gemini on the full PR diff (complete); Codex on the code diff since b14927a (complete). Dropped as already ruled on, owner-decided or exotic: Codex's edit-during-render race, PNG CRC and IHDR checks, `r:resource` under a second prefix, the predictable `.fill-tmp`, the probe attribute name, an unreadable unrelated SVG (an OSError message, not a traceback), the plan's --follow and legacy-PNG wording (owner decisions on the timeline); Gemini's staged hand-edited PNG replaced on disk (the staged copy stays in the index), titles-key normalisation, non-standard prefixes, quoted `]` in a DTD, a file named `.svg`, the non-atomic PNG write, submodule and separate-git-dir clones.
+
+### Findings
+- [ ] (suggestion) `staged_paths` decodes staged names strictly. Staging any file whose name is not UTF-8 (`\xff.txt`, not only an SVG) makes check and the pre-commit hook stop with a UnicodeDecodeError traceback, so every commit is blocked while it is staged. Reproduced by the adversarial reviewer in a scratch repo; Gemini and Codex found it too. `os.fsdecode` there, as in other_drawings_fingerprints, fixes it; `repo_root` and `main_clone_root` decode the checkout path the same way (a non-UTF-8 checkout path only) — `scripts/drawings.py:115`, `:86`, `:91`
