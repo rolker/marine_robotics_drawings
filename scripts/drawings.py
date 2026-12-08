@@ -834,6 +834,28 @@ def png_state(root, svg_rel, svg_data):
     return "stale", "%s has no fingerprint and the drawing is new or changed" % png_rel
 
 
+def unstaged_pngs(root, svg_rels):
+    """The working-tree PNGs of these drawings that differ from the index
+    (or are untracked), which an export would overwrite. Returns (ready,
+    unstaged): ready ones already carry the staged drawing's fingerprint."""
+    ready, unstaged = [], []
+    for rel in svg_rels:
+        png_rel = rel[:-4] + ".png"
+        on_disk = root / png_rel
+        if not on_disk.exists() and not on_disk.is_symlink():
+            continue
+        data = on_disk.read_bytes() if on_disk.is_file() else None
+        if data is not None and data == index_blob(root, png_rel):
+            continue
+        try:
+            done = data is not None and png_get_text(data, PNG_FINGERPRINT_KEY) \
+                == fingerprint(index_blob(root, rel))
+        except DrawingsError:
+            done = False
+        (ready if done else unstaged).append(png_rel)
+    return ready, unstaged
+
+
 def check(files=(), export_stale=False, cwd="."):
     root = repo_root(cwd)
     staged = staged_paths(root)
@@ -898,6 +920,20 @@ def check(files=(), export_stale=False, cwd="."):
               "The export reads the file on disk, so stage the rest of the "
               "change (git add) or stash it, then commit again. Nothing was "
               "exported." % "\n  ".join(partial), file=sys.stderr)
+        return 1
+    ready, unstaged = unstaged_pngs(root, [rel for rel, _ in stale])
+    if ready or unstaged:
+        if ready:
+            print("These PNGs are already exported from the staged drawings but are "
+                  "not staged:\n  %s\nLook at them, stage them and commit again:\n"
+                  "  git --literal-pathspecs add -- %s"
+                  % ("\n  ".join(ready), shell_args(ready)), file=sys.stderr)
+        if unstaged:
+            print("These PNGs have changes that are not staged, and an export would "
+                  "overwrite them:\n  %s\nStage the ones to keep (git add), or "
+                  "discard the changes (git restore, or move an untracked PNG "
+                  "away), then commit again." % "\n  ".join(unstaged), file=sys.stderr)
+        print("Nothing was exported.", file=sys.stderr)
         return 1
     try:
         exe = find_inkscape()

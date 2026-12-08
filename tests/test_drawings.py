@@ -1093,6 +1093,47 @@ class HookTest(TempRepoCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("not Inkscape 1.x", result.stderr)
 
+    def test_unstaged_png_changes_not_overwritten(self):
+        old_png = make_png()
+        self.repo.write("a.svg", make_svg(COMPLETE))
+        self.repo.write("a.png", old_png)
+        self.repo.commit("a.svg", "a.png")
+        edited = old_png.replace(b"Software\0test", b"Software\0mine")
+        self.repo.write("a.png", edited)                  # unstaged PNG edit
+        self.repo.write("a.svg", make_svg(COMPLETE, width=4))
+        self.repo.add("a.svg")                             # the drawing changed
+        result = self.commit(self.env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("changes that are not staged, and an export would overwrite",
+                      result.stderr)
+        self.assertIn("Nothing was exported", result.stderr)
+        self.assertEqual(self.repo.read("a.png"), edited)
+        self.assertFalse(self.log.exists())
+
+    def test_untracked_png_not_overwritten(self):
+        self.repo.write("a.png", make_png())
+        self.repo.write("a.svg", make_svg(COMPLETE))
+        self.repo.add("a.svg")
+        result = self.commit(self.env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("an export would overwrite them:\n  a.png", result.stderr)
+        self.assertEqual(self.repo.read("a.png"), make_png())
+        self.assertFalse(self.log.exists())
+
+    def test_exported_but_unstaged_png_asks_to_stage(self):
+        self.repo.write("a.svg", make_svg(COMPLETE))
+        self.repo.add("a.svg")
+        self.assertNotEqual(self.commit(self.env).returncode, 0)  # exports a.png
+        exported = self.repo.read("a.png")
+        result = self.commit(self.env)                           # a.png not staged
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("already exported from the staged drawings", result.stderr)
+        self.assertIn("git --literal-pathspecs add -- a.png", result.stderr)
+        self.assertEqual(self.repo.read("a.png"), exported)
+        self.assertEqual(self.log.read_text().count("--export-filename"), 1)
+        self.repo.add("a.png")
+        self.assertEqual(self.commit(self.env).returncode, 0)
+
     def test_partial_staging_stops_without_export(self):
         self.repo.write("a.svg", make_svg(COMPLETE))
         self.repo.add("a.svg")

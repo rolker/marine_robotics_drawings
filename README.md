@@ -44,7 +44,9 @@ On each commit it looks only at the staged SVGs, as staged:
    PNGs to `git add`. Look at them, stage them and commit again. The hook never
    stages anything. If the SVG on disk differs from the staged one, it stops
    without exporting: stage or stash the rest first, since the export reads
-   the file on disk.
+   the file on disk. It also stops without exporting if the PNG on disk has
+   changes that are not staged (or is untracked), rather than overwrite them;
+   a PNG it already exported for the staged drawing is just listed to stage.
 
 A PNG staged without its SVG is not compared with the drawing (a known gap).
 
