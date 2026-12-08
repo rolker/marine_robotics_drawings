@@ -519,3 +519,15 @@ Owner's answer at the findings checkpoint (Integrated Review d38a69b, three open
 - `python3 -m unittest discover -s tests`: `Ran 104 tests in 3.970s` / `OK` (no skips)
 - `python3 scripts/drawings.py check *.svg`: exit 0
 - No drawing SVG or PNG, author.toml or titles file touched.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-08 13:02 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Mode**: inline
+**PR**: #5 at `c2aa1c8`
+
+Two owner-directed changes made by the host after the fix pass b98afc3 and before the PR-mode re-review, so that review covers them. Owner's words, answering the host's questions on 2026-12-08: the photographer is "KG Fairbarn", "he agrees to the licence"; asked to confirm the rights line "Photographs by KG Fairbarn; annotations and layout copyright Roland Arsenault" and whether the date lookup should drop --follow so a near-copy drawing gets its own year: "yes to both".
+
+- beea554: first_commit_year no longer uses --follow; new test test_year_of_near_copy_is_its_own (fails with --follow, passes without). `python3 -m unittest discover -s tests`: "Ran 105 tests ... OK".
+- c2aa1c8: annotated_drix_image.svg rights line set as above and KG Fairbarn added as dc:contributor (metadata only; PNG unchanged; `drawings.py check` exit 0); .agents/README.md note updated.
