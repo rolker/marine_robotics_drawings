@@ -810,3 +810,25 @@ Triage of the PR-mode Local Review at `db9affd` (approved, 0 must-fix, 0 suggest
 - [x] (suggestion) export writes the PNG in place, not by temp file and rename; a failed write leaves a truncated PNG — `scripts/drawings.py:836`
 - [x] (suggestion) The licence check strips rdf:resource, so " https://creativecommons.org/licenses/by-sa/4.0/ " with spaces passes — `scripts/drawings.py:286`
 - [x] (suggestion) Hidden tracing-photo layers removed from three drawings by an agent commit (b14927a), not in the plan; confirm the owner wants this drawing change — `mobile_lab.svg:68` (deferred: decided by the owner: he asked for it on 2026-12-08, "remove the trace photos from P2-P4" (hidden tracing-photo layers in mobile_lab.svg, nui.svg, nui-drix-nautilus.svg; renders verified pixel-identical before the change); no change)
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-08 13:56 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Dispatch**: resumed (agent a08d529b236a998cf, resume 3 of 3)
+
+**PR**: #5 at `19def7b`
+**Addressed**: Local Review at `2420ccc` (2026-12-08 13:50 -05:00)
+**Commits**: 371a4dd, be57264, 48ee756, 70e90a9, df8085f, 19def7b
+
+### Actions
+- [x] M1 (CRLF): new `matches_index` compares the working-tree file with the index as git sees it: `git hash-object` (git's own clean conversion: autocrlf, eol, filter attributes) against `git rev-parse :0:<path>`. Used by the partial-staging guard and for the working-tree PNG. The hook fingerprints the staged copy it has just checked matches the file (`export_png(..., staged=)`), and `fingerprint` reads CRLF as LF so a manual `export` under autocrlf agrees. Chosen over `git diff --quiet` because hashing is content-exact with no stat or racy-index dependence. No SVG in the repo holds a CR, so existing fingerprints are unchanged. Also `index_blob` reads `:0:<path>`, so a name like `1:x.svg` is not read as stage 1. Tests failing on the old code: test_ignores_crlf_line_ends, test_autocrlf_drawing_passes_after_export, test_eol_crlf_attribute_drawing_passes_after_export, test_manual_export_under_autocrlf_is_fresh, test_name_that_looks_like_an_index_stage (plus guard test_crlf_partial_staging_still_stops) — `scripts/drawings.py:1021`, `:836` (371a4dd)
+- [x] S1: install_hooks.sh, when core.hooksPath is unset, lists executable non-`*.sample` files in `git rev-parse --git-path hooks` and stops without changing anything; already `scripts/hooks` is unchanged. README updated. Test failing on old code: test_refuses_when_git_dir_holds_an_active_hook (plus samples/non-executable and already-installed guards) — `scripts/install_hooks.sh:40` (be57264)
+- [x] S2: before exporting, the hook notes PNGs whose staged copy differs from HEAD's; after the export it says they were replaced in the working tree only, that the staged copy is still in the index, and gives `git --literal-pathspecs restore -- <png>`. README no longer says staging protects a hand edit on disk. Test failing on old code: test_staged_png_edit_overwritten_on_disk_is_named — `scripts/drawings.py:943`, `README.md:57` (48ee756)
+- [x] S3: export_png writes `.<name>.png.export-tmp` beside the PNG, keeps the old file's mode, and renames it into place; on failure the temp file is removed, the old PNG stays, and a DrawingsError is reported. Test failing on old code: test_failed_png_write_leaves_the_old_png — `scripts/drawings.py:836` (70e90a9)
+- [x] S4: read_fields keeps rdf:resource as written (blank still reads as empty); the message quotes the value. README says "exactly". Tests: test_padded_licence_url_fails (fails on old code), test_blank_licence_url_is_empty — `scripts/drawings.py:286` (df8085f)
+- [x] S5: tracing-photo layers removed from three drawings — `mobile_lab.svg:68` (deferred: decided by the owner, who asked for it on 2026-12-08, "remove the trace photos from P2-P4"; renders verified pixel-identical before the change; no change; box closed in 19def7b)
+
+### Checks
+- `python3 -m unittest discover -s tests`: "Ran 135 tests in 7.596s" / "OK" (no skips).
+- `python3 scripts/drawings.py check *.svg` on the repository's drawings: exit 0.
