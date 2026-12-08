@@ -716,3 +716,13 @@ The one open suggestion is valid: re-read `scripts/drawings.py:115`, where `stag
 - [ ] (suggestion, Local Review @ `b59acc4`) `staged_paths` decodes staged file names strictly, so staging any file whose name is not UTF-8 makes `check` and the pre-commit hook stop with a UnicodeDecodeError traceback, blocking every commit while it is staged (reproduced). Use `os.fsdecode` as the other-drawings lookup does; the checkout-path decodes in `repo_root` and `main_clone_root` are the same class — `scripts/drawings.py:115`, `:86`, `:91`
 
 ### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 13:37 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: findings
+**Decision**: address
+
+Owner's answer at the findings checkpoint (Integrated Review 71ace9f, one open suggestion): "Fix it, then merge" for staged_paths decoding staged file names strictly (scripts/drawings.py:115). Fix with os.fsdecode and a test; repo_root and main_clone_root (:86, :91) decode the checkout path the same way and are fixed alongside.
