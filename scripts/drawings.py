@@ -256,7 +256,9 @@ def read_fields(data):
         root = ET.fromstring(data)
     except ET.ParseError as e:
         raise DrawingsError("not well-formed XML: %s" % e)
-    except LookupError as e:  # an encoding Python does not know
+    except (LookupError, ValueError) as e:
+        # LookupError: an encoding Python does not know. ValueError: a
+        # multi-byte encoding (shift_jis, utf-7), which the parser refuses.
         raise DrawingsError("cannot read the XML: %s" % e)
     values = dict.fromkeys(FIELDS, "")
     meta = next((c for c in root if _local(c.tag) == "metadata"), None)
@@ -358,7 +360,7 @@ def _blank_node(data, node):
     probe = data[:name_end] + b" " + _PROBE.encode() + b'=""' + data[name_end:]
     try:
         root = ET.fromstring(probe)
-    except (ET.ParseError, LookupError):
+    except (ET.ParseError, LookupError, ValueError):
         return False
     for el in root.iter():
         if _PROBE in el.attrib:
@@ -552,7 +554,7 @@ def fill_bytes(data, values):
 
     try:
         ET.fromstring(new)
-    except (ET.ParseError, LookupError) as e:
+    except (ET.ParseError, LookupError, ValueError) as e:
         raise DrawingsError("internal check failed: the result would not be "
                             "well-formed XML (%s); nothing written" % e)
     if fingerprint(new) != fingerprint(data):
@@ -655,7 +657,10 @@ def fill(files=(), titles_path=None, cwd="."):
             data = path.read_bytes()
         except OSError as e:
             raise DrawingsError("cannot read %s: %s; nothing written" % (rel, e.strerror or e))
-        current = read_fields(data)
+        try:
+            current = read_fields(data)
+        except DrawingsError as e:
+            raise DrawingsError("%s: %s; nothing written" % (rel, e))
         needed = [f for f in FIELDS if not current[f]]
         if "title" in needed and (titles is None or rel not in titles):
             missing_titles.append(rel)

@@ -512,6 +512,37 @@ class FillTest(TempRepoCase):
         self.assertEqual(self.repo.read("a.svg"), svg)
         self.assertIn("cannot read the XML", drawings.metadata_problems(svg)[0])
 
+    def test_multi_byte_encoding_reported_without_traceback(self):
+        # The XML parser refuses these with a ValueError, not a ParseError.
+        for name in ("shift_jis", "utf-7"):
+            with self.subTest(encoding=name):
+                svg = make_svg().replace(b'encoding="UTF-8"', b'encoding="%s"'
+                                         % name.encode())
+                self.repo.write("a.svg", svg)
+                code, _, err = self.fill(titles=self.titles({"a.svg": "A boat"}))
+                self.assertEqual(code, "error")
+                self.assertIn("a.svg: cannot read the XML", err)
+                self.assertEqual(self.repo.read("a.svg"), svg)
+                self.repo.add("a.svg")
+                code, _, err = self.check()
+                self.assertEqual(code, 1)
+                self.assertIn("a.svg: cannot read the XML", err)
+                self.assertNotIn("Traceback", err)
+
+    def test_multi_byte_encoding_on_command_line_has_no_traceback(self):
+        svg = make_svg().replace(b'encoding="UTF-8"', b'encoding="shift_jis"')
+        self.repo.write("a.svg", svg)
+        self.repo.add("a.svg")
+        for args in (["check"], ["fill", "a.svg"]):
+            with self.subTest(args=args):
+                result = subprocess.run(
+                    [sys.executable, str(SCRIPTS / "drawings.py"), *args],
+                    cwd=self.repo.path, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("cannot read the XML", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(self.repo.read("a.svg"), svg)
+
     def test_document_encoding(self):
         decl = b'<?xml version="1.0" encoding="%s"?><svg/>'
         self.assertEqual(drawings.document_encoding(b"<svg/>"), "utf-8")
