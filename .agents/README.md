@@ -27,7 +27,7 @@ worked out with Roland. Ask before doing anything outside the list above.
 ```
 marine_robotics_drawings/
 ├── <name>.svg            # Inkscape source drawing (16)
-├── <name>.png            # PNG export of the SVG with the same name (15)
+├── <name>.png            # PNG export of the SVG with the same name (16)
 ├── scripts/
 │   ├── drawings.py       # fill / export / check (stdlib Python)
 │   ├── install_hooks.sh  # sets core.hooksPath to scripts/hooks, once per clone
@@ -67,8 +67,6 @@ Do not open Inkscape's window; its command line is headless.
 
 ## Common Pitfalls
 
-- **`satellite.svg` has no PNG.** Every other SVG has one. The hook will
-  export it the first time `satellite.svg` is committed.
 - **An Inkscape save changes the fingerprint.** It rewrites namespace order,
   view settings and the version outside `<metadata>`, so the PNG must be
   re-exported after it. Fill metadata with `fill`, not by saving in Inkscape,
@@ -80,12 +78,12 @@ Do not open Inkscape's window; its command line is headless.
 - **`no_gps_underwater_wide.svg` records `no_gps_underwater.png`** as its
   export target. An export using the stored target would overwrite the narrow
   drawing's PNG instead of writing `no_gps_underwater_wide.png`.
-- **Embedded raster images.** `annotated_drix_image.svg` (3),
-  `mobile_lab.svg`, `nui.svg` and `nui-drix-nautilus.svg` (1 each) embed PNG
-  images as base64 data. Their source and licence are not recorded in the
-  repository; do not assume they are covered by the drawings' licence
-  without asking. Do not run `fill` on them until the owner has said, per
-  file, what their rights note should be.
+- **Embedded raster images.** `annotated_drix_image.svg` embeds three PNG
+  images as base64 data; it is the only drawing that does. Their source and
+  licence are not recorded in the repository; do not assume they are covered
+  by the drawings' licence. Its metadata is deliberately left empty until the
+  owner decides what its rights note should be, so the hook stops any commit
+  that stages it. Do not run `fill` on it, and do not stage it, until then.
 - **Inkscape versions.** The SVGs were last saved by Inkscape 0.92.5; newer
   Inkscape (1.x) uses different command-line export options than 0.92. The
   scripts require 1.x and refuse anything else.
