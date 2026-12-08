@@ -104,8 +104,19 @@ def author_path(cwd="."):
 
 def index_blob(root, path):
     """The staged content of path, or None if it is not in the index."""
-    result = git(["cat-file", "blob", ":" + path], root, check=False)
+    # ":0:" so a name such as "1:x.svg" is not read as stage 1 of x.svg.
+    result = git(["cat-file", "blob", ":0:" + path], root, check=False)
     return result.stdout if result.returncode == 0 else None
+
+
+def matches_index(root, path):
+    """True when the working-tree file is what git would stage: hashed with
+    git's own clean conversion (core.autocrlf, eol and filter attributes),
+    so CRLF on disk against LF in the index is not a difference."""
+    staged = git(["rev-parse", "-q", "--verify", ":0:" + path], root, check=False)
+    on_disk = git(["hash-object", "--", path], root, check=False)
+    return (staged.returncode == 0 and on_disk.returncode == 0
+            and staged.stdout.strip() == on_disk.stdout.strip())
 
 
 def head_blob(root, path):
@@ -245,7 +256,10 @@ def scan(data):
 
 def fingerprint(data):
     """sha256 of the SVG bytes without the root's first <metadata> element
-    and the whitespace directly before it. Metadata-only edits keep it."""
+    and the whitespace directly before it. Metadata-only edits keep it.
+    CRLF reads as LF, so a checkout with core.autocrlf or eol=crlf (CRLF
+    on disk, LF in the index) gives the same fingerprint as the index."""
+    data = data.replace(b"\r\n", b"\n")
     _, meta = scan(data)
     if meta is not None:
         start = meta.start
@@ -808,8 +822,10 @@ def find_inkscape():
     return exe
 
 
-def export_png(svg, exe):
-    """Export svg to <name>.png beside it, with the fingerprint chunk."""
+def export_png(svg, exe, staged=None):
+    """Export svg to <name>.png beside it, with the fingerprint chunk. The
+    fingerprint is taken from staged (the index's copy, which the hook has
+    checked matches the file) when given, else from the file."""
     svg = Path(svg)
     data = svg.read_bytes()
     png = svg.with_suffix(".png")
@@ -833,7 +849,8 @@ def export_png(svg, exe):
         exported = out.read_bytes()
     if svg.read_bytes() != data:
         raise DrawingsError("%s changed during the export; export it again" % svg)
-    png.write_bytes(png_set_text(exported, PNG_FINGERPRINT_KEY, fingerprint(data)))
+    source = staged if staged is not None else data
+    png.write_bytes(png_set_text(exported, PNG_FINGERPRINT_KEY, fingerprint(source)))
     return png
 
 
@@ -939,9 +956,9 @@ def unstaged_pngs(root, svg_rels):
         if on_disk.is_symlink() or not on_disk.is_file():
             unstaged.append((png_rel, "not a regular file"))
             continue
-        data = on_disk.read_bytes()
-        if data == index_blob(root, png_rel):
+        if matches_index(root, png_rel):
             continue
+        data = on_disk.read_bytes()
         try:
             stored = png_get_text(data, PNG_FINGERPRINT_KEY)
         except DrawingsError as e:
@@ -1019,8 +1036,7 @@ def check(files=(), export_stale=False, cwd="."):
         return 1
 
     partial = [rel for rel, _ in stale
-               if not (root / rel).is_file()
-               or (root / rel).read_bytes() != index_blob(root, rel)]
+               if not (root / rel).is_file() or not matches_index(root, rel)]
     if partial:
         print("These drawings differ between the working tree and the index:\n  %s\n"
               "The export reads the file on disk, so stage the rest of the "
@@ -1050,7 +1066,7 @@ def check(files=(), export_stale=False, cwd="."):
         return 1
     pngs = []
     for rel, _ in stale:
-        export_png(root / rel, exe)
+        export_png(root / rel, exe, staged=index_blob(root, rel))
         pngs.append(rel[:-4] + ".png")
     if replaced:
         print("These PNGs held an earlier export that was not staged; it was "

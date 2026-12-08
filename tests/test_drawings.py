@@ -877,6 +877,12 @@ class FingerprintTest(unittest.TestCase):
         self.assertEqual(drawings.fingerprint(make_svg(metadata=False)),
                          drawings.fingerprint(make_svg(COMPLETE)))
 
+    def test_ignores_crlf_line_ends(self):
+        # git with core.autocrlf or eol=crlf keeps CRLF on disk, LF in the index.
+        lf = make_svg(COMPLETE)
+        self.assertEqual(drawings.fingerprint(lf.replace(b"\n", b"\r\n")),
+                         drawings.fingerprint(lf))
+
     def test_changes_on_shape_edit(self):
         self.assertNotEqual(drawings.fingerprint(make_svg(COMPLETE, width=2)),
                             drawings.fingerprint(make_svg(COMPLETE, width=3)))
@@ -1084,6 +1090,14 @@ class CheckTest(TempRepoCase):
         code, _, err = self.check()
         self.assertEqual(code, 0, err)
         self.assertNotIn("broken", err)
+
+    def test_name_that_looks_like_an_index_stage(self):
+        # ":1:x.svg" would be stage 1 of x.svg; the index is read at ":0:".
+        svg = make_svg(COMPLETE)
+        self.stage("1:x.svg", svg)
+        self.stage("1:x.png", self.fresh_png(svg))
+        code, _, err = self.check()
+        self.assertEqual(code, 0, err)
 
     def test_renamed_svg_is_checked(self):
         self.repo.write("a.svg", make_svg(EMPTY))
@@ -1413,6 +1427,52 @@ class HookTest(TempRepoCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertNotIn("Traceback", result.stderr)
         self.assertIn("missing or empty", result.stderr)
+
+    def crlf_round_trip(self):
+        """a.svg with CRLF on disk, LF in the index: the hook exports once,
+        then passes once the PNG is staged."""
+        svg = make_svg(COMPLETE)
+        self.repo.write("a.svg", svg.replace(b"\n", b"\r\n"))
+        self.repo.add("a.svg")
+        self.assertEqual(drawings.index_blob(self.repo.path, "a.svg"), svg)
+        result = self.commit(self.env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("differ between the working tree and the index", result.stderr)
+        self.assertIn("git --literal-pathspecs add -- a.png", result.stderr)
+        self.assertEqual(drawings.png_get_text(self.repo.read("a.png"),
+                                               drawings.PNG_FINGERPRINT_KEY),
+                         drawings.fingerprint(svg))
+        self.repo.add("a.png")
+        result = self.commit(self.env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_autocrlf_drawing_passes_after_export(self):
+        self.repo.git("config", "core.autocrlf", "true")
+        self.crlf_round_trip()
+
+    def test_eol_crlf_attribute_drawing_passes_after_export(self):
+        self.repo.write(".gitattributes", "*.svg text eol=crlf\n")
+        self.repo.commit(".gitattributes")
+        self.crlf_round_trip()
+
+    def test_manual_export_under_autocrlf_is_fresh(self):
+        self.repo.git("config", "core.autocrlf", "true")
+        self.repo.write("a.svg", make_svg(COMPLETE).replace(b"\n", b"\r\n"))
+        env = dict(os.environ, **self.env)
+        subprocess.run([sys.executable, str(SCRIPTS / "drawings.py"), "export", "a.svg"],
+                       cwd=self.repo.path, env=env, check=True, capture_output=True)
+        self.repo.add("a.svg", "a.png")
+        self.assertEqual(self.commit(self.env).returncode, 0)
+
+    def test_crlf_partial_staging_still_stops(self):
+        self.repo.git("config", "core.autocrlf", "true")
+        self.repo.write("a.svg", make_svg(COMPLETE).replace(b"\n", b"\r\n"))
+        self.repo.add("a.svg")
+        self.repo.write("a.svg", make_svg(COMPLETE, width=4).replace(b"\n", b"\r\n"))
+        result = self.commit(self.env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("stage the rest", result.stderr)
+        self.assertFalse((self.repo.path / "a.png").exists())
 
     def test_symlinked_png_not_overwritten(self):
         target = self.tmp / "elsewhere.png"

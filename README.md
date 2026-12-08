@@ -44,7 +44,8 @@ On each commit it looks only at the staged SVGs, as staged:
    PNGs to `git add`. Look at them, stage them and commit again. The hook never
    stages anything. If the SVG on disk differs from the staged one, it stops
    without exporting: stage or stash the rest first, since the export reads
-   the file on disk. A PNG on disk with changes that are not staged (or an
+   the file on disk. It compares them as git does, so line ends that
+   `core.autocrlf` or an `eol` attribute converts are not a difference. A PNG on disk with changes that are not staged (or an
    untracked one) is handled by its fingerprint (below):
    - it carries the staged drawing's fingerprint: it is already exported, and
      is just listed to stage;
@@ -65,8 +66,10 @@ A PNG staged without its SVG is not compared with the drawing (a known gap).
 
 `export` stores a fingerprint of the SVG in the PNG (a `tEXt` chunk named
 `drawings-svg-sha256`): the sha256 of the SVG file with its `<metadata>`
-element removed. A metadata-only change, such as one made by `fill`, keeps the
-PNG fresh. Saving the drawing in Inkscape rewrites other parts of the file
+element removed, with CRLF line ends read as LF (so a checkout that keeps
+CRLF on disk and LF in the index gets the same fingerprint). The hook takes it
+from the staged copy of the SVG. A metadata-only change, such as one made by
+`fill`, keeps the PNG fresh. Saving the drawing in Inkscape rewrites other parts of the file
 (namespace order, view settings, version), so after an Inkscape save the hook
 exports the PNG again; that is intended.
 
