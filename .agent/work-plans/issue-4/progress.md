@@ -792,3 +792,21 @@ Triage of the PR-mode Local Review at `db9affd` (approved, 0 must-fix, 0 suggest
 ### Findings
 
 ### False positives
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-08 13:50 -05:00
+**By**: claude-code (claude-opus-5-5)
+**Verdict**: changes-requested
+
+**PR**: #5 at `2420ccc`
+**Depth**: Deep (reason: cold read, cross-model only: codex, per handoff). Codex failed on the full PR diff (input 1,461,782 chars, limit 1,048,576). It then read the script's own prompt (PR title and URL, all 27 non-work-plan file diffs, the plan's Plan Context block, no review entries or findings) with only the deleted base64 photo data collapsed into placeholders: 10,772 deleted lines in mobile_lab.svg, nui.svg and nui-drix-nautilus.svg (159,487 chars). Codex exited 0.
+**Must-fix**: 1 | **Suggestions**: 5
+
+### Findings
+- [ ] (must-fix) With core.autocrlf=true (or eol=crlf), a fully staged SVG is reported as partly staged forever, and export fingerprints the CRLF disk bytes, not the index's; reproduced in a scratch repo — `scripts/drawings.py:1021`
+- [ ] (suggestion) install_hooks.sh sets core.hooksPath without looking for existing hooks in .git/hooks; they stop running silently (none in this clone) — `scripts/install_hooks.sh:40`
+- [ ] (suggestion) README says to stage a hand-edited PNG to protect it, but a staged PNG is skipped by the overwrite guard and the export overwrites the working copy (the index still holds the edit) — `scripts/drawings.py:943`
+- [ ] (suggestion) export writes the PNG in place, not by temp file and rename; a failed write leaves a truncated PNG — `scripts/drawings.py:836`
+- [ ] (suggestion) The licence check strips rdf:resource, so " https://creativecommons.org/licenses/by-sa/4.0/ " with spaces passes — `scripts/drawings.py:286`
+- [ ] (suggestion) Hidden tracing-photo layers removed from three drawings by an agent commit (b14927a), not in the plan; confirm the owner wants this drawing change — `mobile_lab.svg:68`
