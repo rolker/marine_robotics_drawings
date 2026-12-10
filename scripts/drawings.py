@@ -712,31 +712,43 @@ def fill(files=(), titles_path=None, cwd="."):
         if not needed:
             print("%s: complete, unchanged" % rel)
             continue
-        values = {}
-        for field in needed:
-            if field == "title":
-                values[field] = titles[rel]
-            elif field in ("creator", "rights"):
-                values[field] = author[field]
-            elif field == "date":
-                values[field] = first_commit_year(root, rel)
-            else:
-                values[field] = LICENSE_URL
+        values = fill_values(root, rel, needed, titles.get(rel) if titles else None, author)
         try:
             writes.append((path, rel, fill_bytes(data, values), needed))
         except DrawingsError as e:
             raise DrawingsError("%s: %s" % (rel, e))
     for path, rel, new, needed in writes:
-        tmp = path.with_name("." + path.name + ".fill-tmp")
-        try:
-            tmp.write_bytes(new)
-            shutil.copymode(path, tmp)
-            os.replace(tmp, path)
-        except OSError as e:
-            tmp.unlink(missing_ok=True)
-            raise DrawingsError("cannot write %s: %s" % (rel, e.strerror or e))
+        write_file(path, rel, new)
         print("%s: filled %s" % (rel, ", ".join(LABELS[f] for f in needed)))
     return 0
+
+
+def fill_values(root, rel, needed, title, author):
+    """Field -> value for the empty fields of one drawing."""
+    values = {}
+    for field in needed:
+        if field == "title":
+            values[field] = title
+        elif field in ("creator", "rights"):
+            values[field] = author[field]
+        elif field == "date":
+            values[field] = first_commit_year(root, rel)
+        else:
+            values[field] = LICENSE_URL
+    return values
+
+
+def write_file(path, rel, new):
+    """Replace path with new through a temporary file beside it: a failed
+    write leaves the old file, never a truncated one."""
+    tmp = path.with_name("." + path.name + ".fill-tmp")
+    try:
+        tmp.write_bytes(new)
+        shutil.copymode(path, tmp)
+        os.replace(tmp, path)
+    except OSError as e:
+        tmp.unlink(missing_ok=True)
+        raise DrawingsError("cannot write %s: %s" % (rel, e.strerror or e))
 
 
 # --------------------------------------------------------------------------
