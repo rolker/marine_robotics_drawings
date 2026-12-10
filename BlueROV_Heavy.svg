@@ -1,0 +1,252 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   width="300mm"
+   height="150mm"
+   viewBox="0 0 300 150"
+   version="1.1"
+   id="svg8082"
+   inkscape:version="1.2.2 (b0a8486541, 2022-12-01)"
+   sodipodi:docname="BlueROV_Heavy.svg"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title>BlueROV2 Heavy side view</dc:title>
+        <dc:date>2026</dc:date>
+        <dc:creator>
+          <cc:Agent>
+            <dc:title>Roland Arsenault</dc:title>
+          </cc:Agent>
+        </dc:creator>
+        <dc:rights>
+          <cc:Agent>
+            <dc:title>Copyright Roland Arsenault</dc:title>
+          </cc:Agent>
+        </dc:rights>
+        <cc:license
+           rdf:resource="https://creativecommons.org/licenses/by-sa/4.0/" />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <sodipodi:namedview
+     id="namedview8084"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:document-units="mm"
+     showgrid="true"
+     inkscape:zoom="1.726111"
+     inkscape:cx="478.53237"
+     inkscape:cy="324.71839"
+     inkscape:window-width="1896"
+     inkscape:window-height="1718"
+     inkscape:window-x="1817"
+     inkscape:window-y="559"
+     inkscape:window-maximized="0"
+     inkscape:current-layer="layer1">
+    <inkscape:grid
+       type="xygrid"
+       id="grid9901"
+       units="mm"
+       spacingx="0.99999999"
+       spacingy="0.99999999" />
+  </sodipodi:namedview>
+  <defs
+     id="defs8079" />
+  <g
+     inkscape:groupmode="layer"
+     id="layer2"
+     inkscape:label="Foam">
+    <path
+       style="fill:#4478a8;stroke:#000000;stroke-width:0.264583px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1;fill-opacity:1"
+       d="M 77.999999,38 70.999997,52.999999 H 181 L 172,38 Z"
+       id="path8384" />
+  </g>
+  <g
+     inkscape:groupmode="layer"
+     id="layer3"
+     inkscape:label="Theter">
+    <path
+       style="fill:#e3db28;stroke:#000000;stroke-width:0.264583px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1;fill-opacity:1"
+       d="M 183,46.999998 193,42 l 7.99999,-15.000001 11,-5 V 24 L 202,27.999999 l -8,14.999999 -10.00001,5.000001 z"
+       id="path8389" />
+  </g>
+  <g
+     inkscape:groupmode="layer"
+     id="layer4"
+     inkscape:label="Bottle">
+    <rect
+       style="fill:#7f7e7d;fill-opacity:0.143743;stroke:#000000;stroke-width:0.264999;stroke-opacity:1"
+       id="rect8446"
+       width="60"
+       height="20"
+       x="95"
+       y="70"
+       rx="2.4545491"
+       ry="1.8888906" />
+    <rect
+       style="fill:#7f7e7d;fill-opacity:0.143743;stroke:#000000;stroke-width:0.264999;stroke-opacity:1"
+       id="rect10266"
+       width="60"
+       height="20"
+       x="95"
+       y="50"
+       rx="2.4545491"
+       ry="1.8888906" />
+  </g>
+  <g
+     inkscape:label="Frame"
+     inkscape:groupmode="layer"
+     id="layer1"
+     style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-opacity:1">
+    <rect
+       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:1;stroke-opacity:1"
+       id="rect11355"
+       width="75.999992"
+       height="7.9999995"
+       x="82.999992"
+       y="96"
+       rx="2.4545491"
+       ry="1.8888906" />
+    <rect
+       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:1;stroke-opacity:1"
+       id="rect11357"
+       width="30.000002"
+       height="9"
+       x="75.085358"
+       y="166.17029"
+       rx="2.4545491"
+       ry="1.8888906"
+       transform="rotate(-33.616848)" />
+    <rect
+       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:1;stroke-opacity:1"
+       id="rect12085"
+       width="7.9999995"
+       height="31.999998"
+       x="178.99998"
+       y="53.999996"
+       rx="2.4545491"
+       ry="1.8888906" />
+    <rect
+       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:1;stroke-opacity:1"
+       id="rect12087"
+       width="10"
+       height="24"
+       x="-36.24617"
+       y="104.9212"
+       rx="2.4545491"
+       ry="1.8888906"
+       transform="rotate(-54.037767)" />
+    <rect
+       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:1;stroke-opacity:1"
+       id="rect12089"
+       width="10"
+       height="36"
+       x="61.999996"
+       y="53.999996"
+       rx="2.4545491"
+       ry="1.8888906" />
+    <rect
+       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:1;stroke-opacity:1"
+       id="rect12091"
+       width="6.9999995"
+       height="18.999998"
+       x="81.920296"
+       y="-0.61055249"
+       rx="2.4545491"
+       ry="1.8888906"
+       transform="rotate(27.574507)" />
+    <rect
+       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:1;stroke-opacity:1"
+       id="rect12093"
+       width="6.9999995"
+       height="18.999998"
+       x="133.03333"
+       y="115.52268"
+       rx="2.4545491"
+       ry="1.8888906"
+       transform="rotate(-27.574398)" />
+    <rect
+       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:1;stroke-opacity:1"
+       id="rect12095"
+       width="102"
+       height="6.9999995"
+       x="73.999992"
+       y="36"
+       rx="2.4545491"
+       ry="1.8888906" />
+    <rect
+       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:0.264999;stroke-opacity:1"
+       id="rect7494"
+       width="114"
+       height="9"
+       x="68.999992"
+       y="49"
+       rx="2.4545491"
+       ry="1.8888906" />
+    <rect
+       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:0.264999;stroke-opacity:1"
+       id="rect8380"
+       width="9.4756651"
+       height="42.287617"
+       x="92.926079"
+       y="30.372046"
+       rx="2.4545491"
+       ry="1.8888906"
+       transform="rotate(16.173034)" />
+    <rect
+       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:0.264999;stroke-opacity:1"
+       id="rect8382"
+       width="9.4756651"
+       height="42.287617"
+       x="146.00343"
+       y="82.7612"
+       rx="2.4545491"
+       ry="1.8888906"
+       transform="rotate(-11.440907)" />
+    <path
+       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:0.264583px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1"
+       d="M 89.999999,94.999997 120,89.999999 l 0,-20 h 10 l 0,20 30,4.999998 z"
+       id="path10270"
+       sodipodi:nodetypes="ccccccc" />
+  </g>
+  <g
+     inkscape:groupmode="layer"
+     id="layer7"
+     inkscape:label="Lights"
+     transform="rotate(-10.614412,71.999996,45.5)"
+     style="fill:#8c8c8c;fill-opacity:1">
+    <rect
+       style="fill:#8c8c8c;fill-opacity:1;stroke:#ffffff;stroke-width:1;stroke-opacity:0.784314"
+       id="rect12098"
+       width="20"
+       height="9"
+       x="61.999996"
+       y="41"
+       rx="2.4545491"
+       ry="1.8888906" />
+    <rect
+       style="fill:#8c8c8c;fill-opacity:1;stroke:#ffffff;stroke-width:0.999998;stroke-opacity:0.784314"
+       id="rect12100"
+       width="22.999996"
+       height="10"
+       x="18.990602"
+       y="97.055649"
+       transform="rotate(-18.774517)"
+       rx="2.2581847"
+       ry="1.8888906" />
+  </g>
+</svg>
