@@ -66,8 +66,10 @@ skipped when it is not installed. The workspace settings still say
   licence from `author.toml`, asks for a missing title on the terminal
   (`/dev/tty`; the tests point `DRAWINGS_TTY` at a pseudo-terminal or at
   nothing, so no test waits on a real one), re-exports stale PNGs, stages
-  the filled SVGs and PNGs and lets the commit go on. Under `git commit
-  <paths>` (a temporary index) it only reports and exports, as before.
+  the filled SVGs and PNGs and lets the commit go on. Every check that can
+  stop the commit runs before it asks or writes; a failed write or export
+  puts the filled drawings back. Under `git commit <paths>` (a temporary
+  index) it only reports and exports, as before.
 
 Do not open Inkscape's window; its command line is headless.
 
