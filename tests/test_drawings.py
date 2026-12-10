@@ -1454,6 +1454,122 @@ class HookTest(TempRepoCase):
         self.assertIn("control character", result.stderr)
         self.assertEqual(self.repo.read("a.svg"), make_svg(EMPTY))
 
+    def test_drawing_saved_during_title_prompt_stops(self):
+        self.repo.write("author.toml", AUTHOR)
+        svg = make_svg(EMPTY)
+        self.repo.write("a.svg", svg)
+        self.repo.add("a.svg")
+        saved = make_svg(EMPTY, width=7)
+        master, slave = pty.openpty()
+        try:
+            env = dict(os.environ, **dict(self.env, **{drawings.TTY_ENV: os.ttyname(slave)}))
+            proc = subprocess.Popen(["git", "commit", "-q", "-m", "c"], cwd=self.repo.path,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                    text=True, env=env)
+            shown = b""
+            while b"Title for a.svg" not in shown:
+                self.assertTrue(select.select([master], [], [], 30)[0], "no prompt")
+                shown += os.read(master, 4096)
+            self.repo.write("a.svg", saved)                # Inkscape saves meanwhile
+            os.write(master, b"A boat\n")
+            _, err = proc.communicate(timeout=60)
+        finally:
+            os.close(master)
+            os.close(slave)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("a.svg changed while waiting for the title", err)
+        self.assertEqual(self.repo.read("a.svg"), saved)
+        self.assertEqual(drawings.index_blob(self.repo.path, "a.svg"), svg)
+        self.assertIsNone(self.head("a.svg"))
+        self.assertEqual(self.exports(), 0)
+
+    def bare_path(self):
+        bare = self.tmp / "bare"
+        bare.mkdir()
+        (bare / "python3").symlink_to(sys.executable)
+        (bare / "git").symlink_to(shutil.which("git"))
+        return str(bare)
+
+    def test_missing_inkscape_stops_before_filling(self):
+        self.repo.write("author.toml", AUTHOR)
+        svg = make_svg(TITLE)
+        self.repo.write("a.svg", svg)
+        self.repo.add("a.svg")
+        result = self.commit({"PATH": self.bare_path()})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Inkscape was not found", result.stderr)
+        self.assertIn("Nothing was written or exported", result.stderr)
+        self.assertEqual(self.repo.read("a.svg"), svg)
+        self.assertEqual(drawings.index_blob(self.repo.path, "a.svg"), svg)
+
+    def test_unstaged_png_stops_before_filling(self):
+        self.repo.write("author.toml", AUTHOR)
+        svg = make_svg(TITLE)
+        self.repo.write("a.svg", svg)
+        self.repo.add("a.svg")
+        self.repo.write("a.png", make_png())               # untracked, no fingerprint
+        result = self.commit(self.env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("an export would overwrite them:\n  a.png", result.stderr)
+        self.assertIn("Nothing was written or exported", result.stderr)
+        self.assertEqual(self.repo.read("a.svg"), svg)
+        self.assertEqual(drawings.index_blob(self.repo.path, "a.svg"), svg)
+
+    def test_partly_staged_other_drawing_stops_before_filling(self):
+        self.repo.write("author.toml", AUTHOR)
+        svg = make_svg(TITLE)
+        self.repo.write("a.svg", svg)
+        self.repo.write("b.svg", make_svg(COMPLETE, width=5))
+        self.repo.add("a.svg", "b.svg")
+        self.repo.write("b.svg", make_svg(COMPLETE, width=6))   # b partly staged
+        result = self.commit(self.env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("stage the rest", result.stderr)
+        self.assertEqual(self.repo.read("a.svg"), svg)
+        self.assertEqual(drawings.index_blob(self.repo.path, "a.svg"), svg)
+        self.assertEqual(self.exports(), 0)
+
+    def test_failed_export_puts_the_filled_drawing_back(self):
+        self.repo.write("author.toml", AUTHOR)
+        svg = make_svg(TITLE)
+        self.repo.write("a.svg", svg)
+        self.repo.add("a.svg")
+        fake = self.bin / "inkscape"
+        fake.write_text(fake.read_text() + "\nsys.exit(3)\n")  # every export fails
+        result = self.commit(self.env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("could not export", result.stderr)
+        self.assertIn("put back as they were", result.stderr)
+        self.assertEqual(self.repo.read("a.svg"), svg)
+        self.assertEqual(drawings.index_blob(self.repo.path, "a.svg"), svg)
+
+    def test_failed_second_write_puts_the_first_back(self):
+        self.repo.write("author.toml", AUTHOR)
+        a, b = make_svg(TITLE), make_svg(TITLE, width=3)
+        self.repo.write("a.svg", a)
+        self.repo.write("b.svg", b)
+        self.repo.add("a.svg", "b.svg")
+        real_write = drawings.write_file
+        calls = []
+
+        def second_fails(path, rel, new):
+            calls.append(rel)
+            if len(calls) == 2:
+                raise drawings.DrawingsError("cannot write %s: disk full" % rel)
+            real_write(path, rel, new)
+
+        author = drawings.load_author(self.repo.path)
+        plans = [("a.svg", ["date", "creator", "rights", "license"]),
+                 ("b.svg", ["date", "creator", "rights", "license"])]
+        with unittest.mock.patch.object(drawings, "write_file", second_fails):
+            reason, originals = drawings.fill_staged(self.repo.path, plans, author)
+        self.assertIn("disk full", reason)
+        self.assertIn("put back as they were", reason)
+        self.assertEqual(originals, [])
+        self.assertEqual(self.repo.read("a.svg"), a)
+        self.assertEqual(self.repo.read("b.svg"), b)
+        self.assertEqual(drawings.index_blob(self.repo.path, "a.svg"), a)
+
     def test_missing_inkscape_fails_with_instructions(self):
         bare = self.tmp / "bare"
         bare.mkdir()
@@ -1669,25 +1785,66 @@ class HookTest(TempRepoCase):
         self.assertIn("stage the rest", result.stderr)
         self.assertFalse((self.repo.path / "a.png").exists())
 
-    def test_staged_png_edit_overwritten_on_disk_is_named(self):
+    def committed_with_png(self):
         v0 = make_svg(COMPLETE)
         self.repo.write("a.svg", v0)
         self.repo.write("a.png", make_png(drawings.fingerprint(v0)))
         self.repo.commit("a.svg", "a.png")
-        edited = make_png(drawings.fingerprint(v0)).replace(b"Software\0test",
-                                                            b"Software\0mine")
+        return v0, make_png(drawings.fingerprint(v0)).replace(b"Software\0test",
+                                                              b"Software\0mine")
+
+    def test_staged_png_edit_stops_without_export(self):
+        _, edited = self.committed_with_png()
         self.repo.write("a.png", edited)
         self.repo.write("a.svg", make_svg(COMPLETE, width=4))
         self.repo.add("a.png", "a.svg")                    # the hand edit is staged
         result = self.commit(self.env)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("staged changes", result.stderr)
-        self.assertIn("still in the index", result.stderr)
-        self.assertIn("git --literal-pathspecs restore -- a.png", result.stderr)
-        self.assertNotEqual(self.repo.read("a.png"), edited)   # re-exported on disk
+        self.assertIn("restore --staged --worktree -- a.png", result.stderr)
+        self.assertEqual(self.repo.read("a.png"), edited)  # not exported over
         self.assertEqual(drawings.index_blob(self.repo.path, "a.png"), edited)
-        self.repo.git("restore", "--", "a.png")
+        self.assertEqual(self.exports(), 0)
+
+    def test_staged_png_edit_stops_check_export_too(self):
+        _, edited = self.committed_with_png()
+        self.repo.write("a.png", edited)
+        self.repo.write("a.svg", make_svg(COMPLETE, width=4))
+        self.repo.add("a.png", "a.svg")
+        with unittest.mock.patch.dict(os.environ, self.env):
+            code, _, err = self.check(export=True)
+        self.assertEqual(code, 1)
+        self.assertIn("staged changes", err)
         self.assertEqual(self.repo.read("a.png"), edited)
+        self.assertEqual(self.exports(), 0)
+
+    def test_commit_all_keeps_an_unstaged_png_edit(self):
+        # Under -a the edit exists only on disk and in git's temporary index,
+        # which git drops when the commit stops: exporting over it loses it.
+        _, edited = self.committed_with_png()
+        self.repo.write("a.png", edited)
+        self.repo.write("a.svg", make_svg(COMPLETE, width=4))
+        result = self.commit(self.env, "-a")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("staged changes", result.stderr)
+        self.assertEqual(self.repo.read("a.png"), edited)
+        self.assertEqual(self.exports(), 0)
+
+    def test_ready_png_not_staged_over_a_staged_edit(self):
+        _, edited = self.committed_with_png()
+        self.repo.write("a.png", edited)
+        self.repo.add("a.png")                             # hand edit, staged
+        v1 = make_svg(COMPLETE, width=4)
+        self.repo.write("a.svg", v1)
+        self.repo.add("a.svg")
+        ready = make_png(drawings.fingerprint(v1))
+        self.repo.write("a.png", ready)                    # an export, not staged
+        result = self.commit(self.env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("staged changes", result.stderr)
+        self.assertEqual(drawings.index_blob(self.repo.path, "a.png"), edited)
+        self.assertEqual(self.repo.read("a.png"), ready)
+        self.assertEqual(self.head("a.svg"), make_svg(COMPLETE))
 
     def test_failed_png_write_leaves_the_old_png(self):
         old = make_png("0" * 64)
