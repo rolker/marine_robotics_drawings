@@ -10,10 +10,12 @@ Subcommands:
   export SVG...
       Export <name>.svg to <name>.png (page area, 300 DPI) with headless
       Inkscape 1.x and store the SVG's fingerprint in the PNG.
-  check [--export] [SVG...]
+  check [--export | --fix] [SVG...]
       The pre-commit check. Without SVG arguments, checks the staged SVGs.
       Reads SVGs and PNGs from the index. With --export, re-exports stale
-      PNGs and then stops so they can be staged.
+      PNGs and then stops so they can be staged. With --fix (the hook),
+      fills empty metadata fields (asking for a missing title on the
+      terminal), re-exports stale PNGs, stages both and passes.
 
 These scripts change SVG metadata only, never shapes, layout or styling.
 Python 3.11+ standard library only.
@@ -712,31 +714,43 @@ def fill(files=(), titles_path=None, cwd="."):
         if not needed:
             print("%s: complete, unchanged" % rel)
             continue
-        values = {}
-        for field in needed:
-            if field == "title":
-                values[field] = titles[rel]
-            elif field in ("creator", "rights"):
-                values[field] = author[field]
-            elif field == "date":
-                values[field] = first_commit_year(root, rel)
-            else:
-                values[field] = LICENSE_URL
+        values = fill_values(root, rel, needed, titles.get(rel) if titles else None, author)
         try:
             writes.append((path, rel, fill_bytes(data, values), needed))
         except DrawingsError as e:
             raise DrawingsError("%s: %s" % (rel, e))
     for path, rel, new, needed in writes:
-        tmp = path.with_name("." + path.name + ".fill-tmp")
-        try:
-            tmp.write_bytes(new)
-            shutil.copymode(path, tmp)
-            os.replace(tmp, path)
-        except OSError as e:
-            tmp.unlink(missing_ok=True)
-            raise DrawingsError("cannot write %s: %s" % (rel, e.strerror or e))
+        write_file(path, rel, new)
         print("%s: filled %s" % (rel, ", ".join(LABELS[f] for f in needed)))
     return 0
+
+
+def fill_values(root, rel, needed, title, author):
+    """Field -> value for the empty fields of one drawing."""
+    values = {}
+    for field in needed:
+        if field == "title":
+            values[field] = title
+        elif field in ("creator", "rights"):
+            values[field] = author[field]
+        elif field == "date":
+            values[field] = first_commit_year(root, rel)
+        else:
+            values[field] = LICENSE_URL
+    return values
+
+
+def write_file(path, rel, new):
+    """Replace path with new through a temporary file beside it: a failed
+    write leaves the old file, never a truncated one."""
+    tmp = path.with_name("." + path.name + ".fill-tmp")
+    try:
+        tmp.write_bytes(new)
+        shutil.copymode(path, tmp)
+        os.replace(tmp, path)
+    except OSError as e:
+        tmp.unlink(missing_ok=True)
+        raise DrawingsError("cannot write %s: %s" % (rel, e.strerror or e))
 
 
 # --------------------------------------------------------------------------
@@ -827,10 +841,17 @@ def find_inkscape():
 
 def export_png(svg, exe, staged=None):
     """Export svg to <name>.png beside it, with the fingerprint chunk. The
-    fingerprint is taken from staged (the index's copy, which the hook has
-    checked matches the file) when given, else from the file."""
+    fingerprint is taken from staged (the index's copy) when given, else
+    from the file; a file that differs from staged is refused."""
     svg = Path(svg)
     data = svg.read_bytes()
+    if staged is not None and fingerprint(data) != fingerprint(staged):
+        # Rendering the file on disk under the staged copy's fingerprint
+        # would commit a PNG of a drawing that is not committed. The
+        # fingerprint, not the bytes: it leaves out metadata and line ends,
+        # which git's eol conversion may change between disk and index.
+        raise DrawingsError("%s differs from its staged copy; stage it and commit again"
+                            % svg.name)
     png = svg.with_suffix(".png")
     with tempfile.TemporaryDirectory() as tmpdir:
         out = Path(tmpdir) / "export.png"
@@ -993,9 +1014,293 @@ def unstaged_pngs(root, svg_rels):
     return ready, replaced, unstaged
 
 
-def check(files=(), export_stale=False, cwd="."):
+TTY_ENV = "DRAWINGS_TTY"  # the terminal the hook asks on; tests point it elsewhere
+
+
+def ask_title(rel):
+    """Ask on the terminal for rel's title. Returns (title, None), or
+    (None, reason) when there is no terminal, the answer is empty or not
+    storable, or input ends. Git runs hooks with stdin from /dev/null, so
+    the terminal is opened directly; a GUI git client has none."""
+    path = os.environ.get(TTY_ENV, "/dev/tty")
+    try:
+        fd = os.open(path, os.O_RDWR | getattr(os, "O_NOCTTY", 0))
+    except OSError:
+        return None, "there is no terminal to ask for a title on"
+    try:
+        os.write(fd, ("Title for %s (empty to stop the commit): " % rel)
+                 .encode("utf-8", "backslashreplace"))
+        line = b""
+        while not line.endswith(b"\n"):
+            chunk = os.read(fd, 1024)
+            if not chunk:
+                break
+            line += chunk
+    except KeyboardInterrupt:
+        return None, "interrupted"
+    except OSError as e:
+        return None, "cannot read the terminal: %s" % (e.strerror or e)
+    finally:
+        os.close(fd)
+    title = line.decode("utf-8", "replace").strip()
+    if not title:
+        return None, "no title was given for %s" % rel
+    if _NOT_XML.search(title):
+        return None, ("the title for %s holds a control character that SVG "
+                      "metadata cannot store" % rel)
+    return title, None
+
+
+def staging_index_ok(root):
+    """False when git commit runs on a temporary index, as `git commit
+    <paths>` does (next-index-*.lock). What a hook stages there goes into
+    the commit, but the real index keeps the old copy, so the next commit
+    would undo it. A plain commit uses index; `git commit -a`, index.lock."""
+    env = os.environ.get("GIT_INDEX_FILE")
+    if not env:
+        return True
+    git_dir = Path(_git_path(git(["rev-parse", "--absolute-git-dir"], root).stdout))
+    # Relative to the hook's working directory, the top of the work tree.
+    return Path(env).resolve() in {(git_dir / "index").resolve(),
+                                   (git_dir / "index.lock").resolve()}
+
+
+def stage(root, paths):
+    git(["--literal-pathspecs", "add", "--", *paths], root)
+
+
+TEMP_INDEX_NOTE = (
+    "This commit names its files (git commit <paths>), so git gives the hook\n"
+    "a temporary index: anything the hook staged there would be committed\n"
+    "but left out of the real index. The hook only reports and exports here.\n"
+    "Stage the files and run git commit without paths to let it fill and stage.")
+
+
+def metadata_help(root, rels):
+    return ("Fix the metadata with\n"
+            "  python3 scripts/drawings.py fill --titles TITLES.toml %s\n"
+            "(creator and rights come from %s; see README.md), or set the\n"
+            "fields in Inkscape (File > Document Properties > Metadata).\n"
+            "fill never overwrites a field, so a wrong licence must be\n"
+            "corrected by hand. Nothing was exported."
+            % (shell_args(rels), author_path(root)))
+
+
+def partial_help(rels, what):
+    return ("These drawings differ between the working tree and the index:\n  %s\n"
+            "The %s reads the file on disk, so stage the rest of the "
+            "change (git add) or stash it, then commit again. Nothing was "
+            "%s." % ("\n  ".join(rels), what,
+                     "exported" if what == "export" else "filled or exported"))
+
+
+def fillable(data):
+    """The empty fields the hook may fill, or [] when it may not: the
+    drawing cannot be read, or its licence is set to something else."""
+    try:
+        values = read_fields(data)
+    except DrawingsError:
+        return []
+    if values["license"] and values["license"] != LICENSE_URL:
+        return []
+    return [f for f in FIELDS if not values[f]]
+
+
+def restore_files(originals):
+    """Put back the bytes the hook read before filling: (path, rel, data)
+    triples. Returns the files that could not be restored."""
+    failed = []
+    for path, rel, data in originals:
+        try:
+            write_file(path, rel, data)
+        except DrawingsError as e:
+            failed.append(str(e))
+    return failed
+
+
+def unfill(root, originals):
+    """Undo fill_staged. originals are (path, rel, before, written): a
+    drawing that still holds what the hook wrote gets its earlier bytes
+    back on disk and in the index (they matched the index before the fill,
+    so staging them restores it). A drawing saved since the fill is the
+    user's newer version: it is left alone, its filled copy staged.
+    Returns (failed, left): messages for files that could not be put back,
+    and the drawings left alone."""
+    back, left = [], []
+    for path, rel, before, written in originals:
+        try:
+            current = path.read_bytes()
+        except OSError:
+            current = None
+        if current == written:
+            back.append((path, rel, before))
+        else:
+            left.append(rel)
+    failed = restore_files(back)
+    if not failed and back:
+        try:
+            stage(root, [rel for _, rel, _ in back])
+        except DrawingsError as e:
+            failed.append(str(e))
+    return failed, left
+
+
+def unfill_message(root, originals, error, extra=""):
+    """error, followed by what unfill did."""
+    failed, left = unfill(root, originals)
+    lines = [str(error)]
+    if extra:
+        lines.append(extra)
+    if left:
+        lines.append("These drawings were saved again after the hook filled them, so "
+                     "they were left as they are\n(the filled copy is still staged):\n  %s"
+                     % "\n  ".join(left))
+    if failed:
+        lines.append("The filled drawings could not all be put back: %s"
+                     % "; ".join(failed))
+    elif not left:
+        lines.append("The filled drawings were put back as they were.")
+    else:
+        lines.append("The other filled drawings were put back as they were.")
+    return "\n".join(lines)
+
+
+def needs_author(plans):
+    return any(f in ("creator", "rights") for _, needed in plans for f in needed)
+
+
+def fill_staged(root, plans, author):
+    """Fill the empty fields of the staged drawings in plans, a list of
+    (rel, needed), and stage them. The caller has checked that each drawing
+    matches the index and loaded author when needs_author(plans). Returns
+    (reason, originals): reason is None when done, else why nothing was
+    written; originals are (path, rel, bytes read before asking, bytes
+    written), for unfill. All questions come before any write, and the writes are all or
+    nothing."""
+    originals = [(root / rel, rel, (root / rel).read_bytes()) for rel, _ in plans]
+    titles = {}
+    for rel, needed in plans:
+        if "title" in needed:
+            title, reason = ask_title(rel)
+            if title is None:
+                return ("Cannot fill the title: %s. Nothing was written.\n%s"
+                        % (reason, metadata_help(root, [r for r, _ in plans]))), []
+            titles[rel] = title
+    # A drawing saved while the question was open would have its unstaged
+    # change filled and staged, or be overwritten: look again.
+    changed = [rel for path, rel, data in originals
+               if not path.is_file() or path.is_symlink() or path.read_bytes() != data
+               or not matches_index(root, rel)]
+    if changed:
+        return ("".join("%s changed while waiting for the title; stage it and "
+                        "commit again.\n" % rel for rel in changed)
+                + "Nothing was written."), []
+    writes = []
+    for (path, rel, data), (_, needed) in zip(originals, plans):
+        values = fill_values(root, rel, needed, titles.get(rel), author)
+        try:
+            writes.append((path, rel, fill_bytes(data, values), needed))
+        except DrawingsError as e:
+            return "%s: %s. Nothing was written." % (rel, e), []
+    done = []
+    try:
+        for path, rel, new, needed in writes:
+            write_file(path, rel, new)
+            done.append((path, rel))
+        stage(root, [rel for _, rel, _, _ in writes])
+    except DrawingsError as e:
+        back = dict(((path, rel), data) for path, rel, data in originals)
+        failed = restore_files([(path, rel, back[(path, rel)]) for path, rel in done])
+        if failed:
+            return "%s\nCould not put back: %s" % (e, "; ".join(failed)), []
+        return "%s\nThe drawings were put back as they were." % e, []
+    for path, rel, new, needed in writes:
+        print("%s: filled %s" % (rel, ", ".join(LABELS[f] for f in needed)),
+              file=sys.stderr)
+    return None, [(path, rel, data, new)
+                  for (path, rel, data), (_, _, new, _) in zip(originals, writes)]
+
+
+def earlier_staged_export(root, rel, png):
+    """True when png, the staged PNG of drawing rel, is an export the hook
+    staged for an uncommitted version of the drawing, left in the index by
+    a commit that was then abandoned (an empty message, say). It carries a
+    well-formed fingerprint that is neither HEAD's version of the drawing
+    (an image tool editing the committed PNG keeps that one) nor another
+    drawing's."""
+    try:
+        stored = png_get_text(png, PNG_FINGERPRINT_KEY)
+    except DrawingsError:
+        return False
+    if stored is None or not _SHA256_HEX.fullmatch(stored):
+        return False
+    head_svg = head_blob(root, rel)
+    if head_svg is not None:
+        try:
+            if fingerprint(head_svg) == stored:
+                return False
+        except DrawingsError:
+            return False
+    return other_drawings_fingerprints(root, rel).get(stored) is None
+
+
+def staged_png_edits(root, svg_rels):
+    """The PNGs of these drawings whose staged copy differs from HEAD's: a
+    change the user staged, or under `git commit -a` a working-tree change
+    that only exists in git's temporary index. An export or a stage would
+    replace it, and git drops that index when the commit stops. An earlier
+    export the hook staged itself is not one (earlier_staged_export)."""
+    edits = []
+    for rel in svg_rels:
+        png_rel = rel[:-4] + ".png"
+        staged_png = index_blob(root, png_rel)
+        if (staged_png is not None and staged_png != head_blob(root, png_rel)
+                and not earlier_staged_export(root, rel, staged_png)):
+            edits.append(png_rel)
+    return edits
+
+
+def ignored_pngs(root, svg_rels):
+    """(PNG, rule) for the PNGs of these drawings that git add would refuse
+    because an ignore rule matches them (a tracked PNG is not affected)."""
+    pngs = [rel[:-4] + ".png" for rel in svg_rels]
+    if not pngs:
+        return []
+    out = subprocess.run(["git", "check-ignore", "-v", "-z",
+                          "--stdin"], cwd=root, capture_output=True,
+                         input=b"".join(os.fsencode(p) + b"\0" for p in pngs))
+    if out.returncode not in (0, 1):
+        raise DrawingsError("git check-ignore failed: %s"
+                            % out.stderr.decode(errors="replace").strip())
+    # -z -v: source, line, pattern, path, each NUL-terminated.
+    fields = [os.fsdecode(f) for f in out.stdout.split(b"\0")]
+    found = []
+    for i in range(0, len(fields) - 3, 4):
+        source, line, pattern, path = fields[i:i + 4]
+        found.append((path, "%s:%s: %s" % (source, line, pattern)))
+    return found
+
+
+STAGED_EDIT_HELP = (
+    "These PNGs have staged changes, and the drawing beside each needs a new\n"
+    "export, which would replace them:\n  %s\n"
+    "To let the hook export them, discard the change:\n"
+    "  git --literal-pathspecs restore --staged --worktree -- %s\n"
+    "or commit the PNG change on its own first. Nothing was written or exported.")
+
+
+def check(files=(), export_stale=False, cwd=".", fix=False):
+    """The pre-commit check. export_stale re-exports stale PNGs and stops.
+    fix (the hook) fills empty metadata (asking for titles on the
+    terminal), re-exports stale PNGs, stages both and lets the commit go
+    on; on a temporary index it falls back to export_stale."""
     root = repo_root(cwd)
     staged = staged_paths(root)
+    temp_index = fix and not staging_index_ok(root)
+    if temp_index:
+        fix, export_stale = False, True
+    if fix:
+        export_stale = True
     problems = []
     if AUTHOR_FILE in staged:
         problems.append("%s is staged; it is private to this clone and must "
@@ -1009,8 +1314,9 @@ def check(files=(), export_stale=False, cwd="."):
     else:
         svgs = [p for p in staged if p.lower().endswith(".svg")]
 
-    stale = []
+    checked = []
     metadata_failed = []
+    to_fill = []
     for rel in svgs:
         data = index_blob(root, rel)
         if data is None:
@@ -1018,30 +1324,36 @@ def check(files=(), export_stale=False, cwd="."):
             continue
         issues = metadata_problems(data)
         if issues:
-            metadata_failed.append(rel)
-            problems.extend("%s: %s" % (rel, i) for i in issues)
+            needed = fillable(data) if fix else []
+            if needed:
+                to_fill.append((rel, needed))
+            else:
+                metadata_failed.append(rel)
+                problems.extend("%s: %s" % (rel, i) for i in issues)
             continue
-        state, reason = png_state(root, rel, data)
-        if state == "stale":
-            stale.append((rel, reason))
+        checked.append(rel)
 
     if problems:
         print("Drawings check failed:", file=sys.stderr)
         for p in problems:
             print("  " + p, file=sys.stderr)
         if metadata_failed:
-            print("Fix the metadata with\n"
-                  "  python3 scripts/drawings.py fill --titles TITLES.toml %s\n"
-                  "(creator and rights come from %s; see README.md), or set the\n"
-                  "fields in Inkscape (File > Document Properties > Metadata).\n"
-                  "fill never overwrites a field, so a wrong licence must be\n"
-                  "corrected by hand. Nothing was exported."
-                  % (shell_args(metadata_failed), author_path(root)), file=sys.stderr)
+            print(metadata_help(root, metadata_failed), file=sys.stderr)
+        if temp_index and metadata_failed:
+            print(TEMP_INDEX_NOTE, file=sys.stderr)
         return 1
-    if not stale:
+    # Everything that can stop the commit is checked before anything is
+    # asked or written. The fingerprint leaves out <metadata>, so a drawing
+    # about to be filled is stale or fresh already, before the fill.
+    stale = []
+    for rel in checked + [rel for rel, _ in to_fill]:
+        state, reason = png_state(root, rel, index_blob(root, rel))
+        if state == "stale":
+            stale.append((rel, reason))
+    if not stale and not to_fill:
         return 0
 
-    if not export_stale:
+    if stale and not export_stale:
         print("PNGs out of date:", file=sys.stderr)
         for rel, reason in stale:
             print("  " + reason, file=sys.stderr)
@@ -1049,17 +1361,42 @@ def check(files=(), export_stale=False, cwd="."):
               % shell_args(rel for rel, _ in stale), file=sys.stderr)
         return 1
 
-    partial = [rel for rel, _ in stale
-               if not (root / rel).is_file() or not matches_index(root, rel)]
+    def fill_failed(reason):
+        print("Drawings check failed:", file=sys.stderr)
+        for rel, needed in to_fill:
+            print("  %s: missing or empty: %s"
+                  % (rel, ", ".join(LABELS[f] for f in needed)), file=sys.stderr)
+        print(reason, file=sys.stderr)
+        return 1
+
+    filling = [rel for rel, _ in to_fill]
+    partial = [rel for rel in filling
+               if not (root / rel).is_file() or (root / rel).is_symlink()
+               or not matches_index(root, rel)]
+    partial += [rel for rel, _ in stale if rel not in filling
+                and (not (root / rel).is_file() or not matches_index(root, rel))]
     if partial:
-        print("These drawings differ between the working tree and the index:\n  %s\n"
-              "The export reads the file on disk, so stage the rest of the "
-              "change (git add) or stash it, then commit again. Nothing was "
-              "exported." % "\n  ".join(partial), file=sys.stderr)
+        if to_fill:
+            return fill_failed(partial_help(partial, "fill"))
+        print(partial_help(partial, "export"), file=sys.stderr)
+        return 1
+    ignored = ignored_pngs(root, [rel for rel, _ in stale]) if fix else []
+    if ignored:
+        print("These PNGs match an ignore rule, so the hook could not stage them:\n  %s\n"
+              "Remove the rule, or add the PNG once with git add -f, then commit again.\n"
+              "Nothing was written or exported."
+              % "\n  ".join("%s (%s)" % i for i in ignored), file=sys.stderr)
+        return 1
+    staged_edits = staged_png_edits(root, [rel for rel, _ in stale])
+    if staged_edits:
+        print(STAGED_EDIT_HELP % ("\n  ".join(staged_edits), shell_args(staged_edits)),
+              file=sys.stderr)
+        if temp_index:
+            print(TEMP_INDEX_NOTE, file=sys.stderr)
         return 1
     ready, replaced, unstaged = unstaged_pngs(root, [rel for rel, _ in stale])
-    if ready or unstaged:
-        if ready:
+    if unstaged or (ready and not fix):
+        if ready and not fix:
             print("These PNGs are already exported from the staged drawings but are "
                   "not staged:\n  %s\nLook at them, stage them and commit again:\n"
                   "  git --literal-pathspecs add -- %s"
@@ -1070,40 +1407,69 @@ def check(files=(), export_stale=False, cwd="."):
                   "discard the changes (git restore, or move an untracked PNG "
                   "away), then commit again."
                   % "\n  ".join("%s (%s)" % u for u in unstaged), file=sys.stderr)
-        print("Nothing was exported.", file=sys.stderr)
+        print("Nothing was written or exported." if to_fill else "Nothing was exported.",
+              file=sys.stderr)
+        if temp_index:
+            print(TEMP_INDEX_NOTE, file=sys.stderr)
         return 1
-    try:
-        exe = find_inkscape()
-    except DrawingsError as e:
-        print("PNGs out of date:\n  %s\n%s"
-              % ("\n  ".join(r for _, r in stale), e), file=sys.stderr)
-        return 1
-    # A PNG whose change is staged is not guarded above (the working tree
-    # matches the index), so the export replaces it on disk. The staged
-    # copy stays in the index; say so.
-    staged_edits = []
-    for rel, _ in stale:
-        png_rel = rel[:-4] + ".png"
-        staged_png = index_blob(root, png_rel)
-        if staged_png is not None and staged_png != head_blob(root, png_rel):
-            staged_edits.append(png_rel)
+    author = {}
+    if needs_author(to_fill):
+        try:
+            author = load_author(root)
+        except DrawingsError as e:
+            return fill_failed("%s\nNothing was written or exported." % e)
+    to_export = [(rel, reason) for rel, reason in stale
+                 if rel[:-4] + ".png" not in ready]
+    exe = None
+    if to_export:
+        try:
+            exe = find_inkscape()
+        except DrawingsError as e:
+            print("PNGs out of date:\n  %s\n%s"
+                  % ("\n  ".join(r for _, r in to_export), e), file=sys.stderr)
+            if to_fill:
+                print("Nothing was written or exported.", file=sys.stderr)
+            return 1
+
+    originals = []
+    if to_fill:
+        reason, originals = fill_staged(root, to_fill, author)
+        if reason is not None:
+            return fill_failed(reason)
     pngs = []
-    for rel, _ in stale:
-        export_png(root / rel, exe, staged=index_blob(root, rel))
-        pngs.append(rel[:-4] + ".png")
-    if staged_edits:
-        print("These PNGs have staged changes; the export replaced them in the "
-              "working tree only, and the staged copy is still in the index:\n"
-              "  %s\nTo get the staged copy back instead of the new export:\n"
-              "  git --literal-pathspecs restore -- %s"
-              % ("\n  ".join(staged_edits), shell_args(staged_edits)), file=sys.stderr)
+    try:
+        for rel, _ in to_export:
+            export_png(root / rel, exe, staged=index_blob(root, rel))
+            pngs.append(rel[:-4] + ".png")
+    except DrawingsError as e:
+        if originals:
+            raise DrawingsError(unfill_message(root, originals, e))
+        raise
     if replaced:
         print("These PNGs held an earlier export that was not staged; it was "
               "replaced:\n  %s" % "\n  ".join(replaced), file=sys.stderr)
+    if fix:
+        to_stage = ready + pngs
+        if to_stage:
+            try:
+                stage(root, to_stage)
+            except DrawingsError as e:
+                left = ("The exported PNGs are on disk, not staged:\n  %s"
+                        % "\n  ".join(pngs)) if pngs else ""
+                if originals:
+                    raise DrawingsError(unfill_message(root, originals, e, left))
+                raise DrawingsError("%s\n%s" % (e, left) if left else str(e))
+            print("Exported and staged %d PNG(s) for the staged drawings:\n  %s\n"
+                  "Look at them after the commit; to change one, fix the drawing "
+                  "and commit again (or git commit --amend)."
+                  % (len(to_stage), "\n  ".join(to_stage)), file=sys.stderr)
+        return 0
     print("Exported %d PNG(s) for the staged drawings. Look at them, stage them\n"
           "and commit again:\n  git --literal-pathspecs add -- %s"
           % (len(pngs), shell_args(pngs)),
           file=sys.stderr)
+    if temp_index:
+        print(TEMP_INDEX_NOTE, file=sys.stderr)
     return 1
 
 
@@ -1122,6 +1488,9 @@ def main(argv=None):
     p = sub.add_parser("check", help="check staged SVGs' metadata and PNGs")
     p.add_argument("--export", action="store_true",
                    help="re-export stale PNGs (then stop, so they can be staged)")
+    p.add_argument("--fix", action="store_true",
+                   help="the hook's mode: fill empty metadata (asking for titles on "
+                        "the terminal), re-export stale PNGs, stage them and pass")
     p.add_argument("files", nargs="*", help="SVGs to check (default: the staged ones)")
     args = parser.parse_args(argv)
     # A file name that is not UTF-8 holds surrogates after fsdecode; print
@@ -1133,7 +1502,7 @@ def main(argv=None):
             return fill(args.files, args.titles)
         if args.command == "export":
             return export(args.files)
-        return check(args.files, args.export)
+        return check(args.files, args.export, fix=args.fix)
     except DrawingsError as e:
         print("drawings.py: %s" % e, file=sys.stderr)
         return 1

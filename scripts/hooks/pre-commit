@@ -1,7 +1,14 @@
 #!/bin/sh
 # Pre-commit hook for the drawings (installed by scripts/install_hooks.sh).
-# Checks the staged SVGs' metadata and PNGs. Stale PNGs are re-exported with
-# headless Inkscape, then the commit stops so they can be looked at and
-# staged. The hook never stages anything itself.
+# Checks the staged SVGs' metadata and PNGs, and fixes what it can before
+# the commit goes on: empty creator, rights, date and licence are filled
+# from author.toml, a missing title is asked for on the terminal, stale PNGs
+# are re-exported with headless Inkscape, and the filled SVGs and new PNGs
+# are staged. It stops instead when it cannot fix something (no terminal for
+# a title, a partly staged drawing, a PNG with unstaged or staged changes,
+# no Inkscape), and with `git commit <paths>`, where it only exports and
+# asks you to stage. Every such check (ignored PNG paths included) runs
+# before it asks or writes anything, and a failed write, export or PNG stage
+# puts the filled drawings back, except one saved again since the fill.
 top=$(git rev-parse --show-toplevel) || exit 1
-exec python3 "$top/scripts/drawings.py" check --export
+exec python3 "$top/scripts/drawings.py" check --fix

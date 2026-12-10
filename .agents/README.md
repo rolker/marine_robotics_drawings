@@ -14,8 +14,8 @@ Agents may help with:
   vehicle or concept to be drawn, and recording each item's source and
   licence alongside it.
 - **Export pipeline**: maintaining `scripts/drawings.py` and the pre-commit
-  hook, which export each PNG from its SVG and check the SVG metadata (see
-  the README's "Metadata and PNG exports" section).
+  hook, which export each PNG from its SVG, check the SVG metadata and fill
+  the fields they can (see the README's "Metadata and PNG exports" section).
 - **Housekeeping**: checking that every SVG has its PNG, that names match, and
   that the README shows the drawings it should.
 
@@ -31,7 +31,7 @@ marine_robotics_drawings/
 ├── scripts/
 │   ├── drawings.py       # fill / export / check (stdlib Python)
 │   ├── install_hooks.sh  # sets core.hooksPath to scripts/hooks, once per clone
-│   └── hooks/pre-commit  # runs `drawings.py check --export`
+│   └── hooks/pre-commit  # runs `drawings.py check --fix`
 ├── tests/test_drawings.py
 ├── README.md             # Description, drawing, licence line, script docs
 └── license.txt           # CC BY-SA 4.0 full text
@@ -62,6 +62,15 @@ skipped when it is not installed. The workspace settings still say
   page area and stores the SVG fingerprint in the PNG.
 - `python3 scripts/drawings.py check [svg...]` is the hook's check as a dry
   run, reading from the index.
+- The hook runs `check --fix`: it fills empty creator, rights, date and
+  licence from `author.toml`, asks for a missing title on the terminal
+  (`/dev/tty`; the tests point `DRAWINGS_TTY` at a pseudo-terminal or at
+  nothing, so no test waits on a real one), re-exports stale PNGs, stages
+  the filled SVGs and PNGs and lets the commit go on. Every check that can
+  stop the commit runs before it asks or writes; a failed write, export or
+  PNG stage puts the filled drawings back, except one saved again since the
+  fill. Under `git commit <paths>` (a temporary index) it only reports and
+  exports, as before.
 
 Do not open Inkscape's window; its command line is headless.
 
