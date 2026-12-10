@@ -33,25 +33,41 @@ commit.
 
 ### What the hook does
 
-On each commit it looks only at the staged SVGs, as staged:
+On each commit it looks only at the staged SVGs, as staged, fixes what it
+can, stages the result and lets the commit go on:
 
 1. A staged `author.toml` stops the commit, even with no SVG staged.
-2. A staged SVG with an empty title, creator, rights, date or licence, or a
-   licence other than exactly `https://creativecommons.org/licenses/by-sa/4.0/`
-   (no surrounding spaces), stops the commit with instructions. Nothing is
-   exported. The hook never fills metadata itself; run `fill` (below) or set
-   the fields in Inkscape (File > Document Properties > Metadata).
-3. If a staged SVG's PNG is missing or out of date, the hook exports it with
-   headless Inkscape (page area, 300 DPI), then stops the commit and lists the
-   PNGs to `git add`. Look at them, stage them and commit again. The hook never
-   stages anything. If the SVG on disk differs from the staged one, it stops
-   without exporting: stage or stash the rest first, since the export reads
-   the file on disk. It compares them as git does, so line ends that
-   `core.autocrlf` or an `eol` attribute converts are not a difference. A
-   PNG on disk with changes that are not staged (or an untracked one) is
-   handled by its fingerprint (below):
+2. A staged SVG with a licence other than exactly
+   `https://creativecommons.org/licenses/by-sa/4.0/` (no surrounding spaces),
+   or that cannot be read, stops the commit with instructions. Nothing is
+   written or exported.
+3. A staged SVG with an empty creator, rights, date or licence is filled the
+   way `fill` (below) fills it: creator and rights from `author.toml`, the
+   date from the drawing's first commit, the licence fixed. An empty title is
+   asked for on the terminal (`Title for name.svg (empty to stop the
+   commit):`). The filled SVG is staged and the commit goes on. The hook
+   writes nothing, and stops the commit, when:
+   - there is no terminal to ask on (a GUI git client, say), or the answer is
+     empty: run `fill` with a titles file, or set the title in Inkscape
+     (File > Document Properties > Metadata), and commit again;
+   - `author.toml` is missing when creator or rights need filling;
+   - the SVG on disk differs from the staged one: stage or stash the rest
+     first, since the hook edits the file on disk.
+
+   Every question comes before any write, so a stopped commit leaves every
+   drawing as it was.
+4. If a staged SVG's PNG is missing or out of date, the hook exports it with
+   headless Inkscape (page area, 300 DPI), stages it and lets the commit go
+   on, listing the PNGs it staged. Look at them after the commit; if one is
+   wrong, fix the drawing and commit again (or `git commit --amend`). If the
+   SVG on disk differs from the staged one, it stops without exporting:
+   stage or stash the rest first, since the export reads the file on disk.
+   It compares them as git does, so line ends that `core.autocrlf` or an
+   `eol` attribute converts are not a difference. A PNG on disk with changes
+   that are not staged (or an untracked one) is handled by its fingerprint
+   (below):
    - it carries the staged drawing's fingerprint: it is already exported, and
-     is just listed to stage;
+     is staged without exporting again;
    - it carries another fingerprint, from an earlier export: the hook
      replaces it with a new export and says so. The fingerprint is a hash of
      the drawing's content, not its name, so the hook cannot prove the PNG
@@ -65,9 +81,16 @@ On each commit it looks only at the staged SVGs, as staged:
 
    A PNG whose changes are staged is not guarded: if its drawing is stale,
    the export still replaces the working-tree copy. The staged copy stays
-   in the index, and the hook names the PNG and says how to get it back
-   (`git restore <name>.png`). Staging a hand edit keeps it safe in the
-   index, not on disk.
+   in the index, the hook does not stage over it, and it stops, naming the
+   PNG and saying how to get it back (`git restore <name>.png`). Staging a
+   hand edit keeps it safe in the index, not on disk.
+
+`git commit <paths>` (naming the files to commit) runs the hook on a
+temporary index: what a hook stages there would be committed but left out
+of the real index, so the next commit would undo it. With paths the hook
+therefore fills nothing and stages nothing: it reports missing metadata,
+exports stale PNGs, stops and lists what to stage. Stage the files and run
+`git commit` without paths. `git commit -a` is not affected.
 
 A PNG staged without its SVG is not compared with the drawing (a known gap).
 
@@ -135,6 +158,9 @@ python3 scripts/drawings.py export name.svg [...]
 # Dry run of the hook: report, export nothing (staged SVGs, or the files named,
 # read from the index).
 python3 scripts/drawings.py check [name.svg ...]
+
+# What the hook runs: fill, ask for titles, export and stage.
+python3 scripts/drawings.py check --fix
 ```
 
 `fill` fills only empty fields (absent, `<x/>`, `<x></x>` or whitespace,
