@@ -35,10 +35,10 @@ issue: 9
 **Must-fix**: 3 | **Suggestions**: 5
 
 ### Findings
-- [ ] (must-fix) Exporting a stale drawing saved after the checks (e.g. during another drawing's title prompt) renders the unstaged disk version but stamps the staged fingerprint: a PNG not matching the committed SVG is committed and later checks can't see it. export_png should refuse when disk != staged — `scripts/drawings.py:export_png`
-- [ ] (must-fix) Rollback after a failed export restores the pre-fill bytes unconditionally, overwriting a save made during the export (the very case export_png aborts on). Restore only files still holding what the hook wrote — `scripts/drawings.py:unfill`
-- [ ] (must-fix) Final `git add` of the PNGs is outside the rollback; an ignored PNG path (not pre-checked) stops the commit with filled SVGs staged, contradicting the README. Reproduced — `scripts/drawings.py:check`
-- [ ] (suggestion) After an aborted commit (empty message), the hook-staged PNG counts as a "staged edit" and the next commit stops; treat a staged PNG carrying a valid own fingerprint as replaceable — `scripts/drawings.py:staged_png_edits`
+- [x] (must-fix) Exporting a stale drawing saved after the checks (e.g. during another drawing's title prompt) renders the unstaged disk version but stamps the staged fingerprint: a PNG not matching the committed SVG is committed and later checks can't see it. export_png should refuse when disk != staged — `scripts/drawings.py:export_png`
+- [x] (must-fix) Rollback after a failed export restores the pre-fill bytes unconditionally, overwriting a save made during the export (the very case export_png aborts on). Restore only files still holding what the hook wrote — `scripts/drawings.py:unfill`
+- [x] (must-fix) Final `git add` of the PNGs is outside the rollback; an ignored PNG path (not pre-checked) stops the commit with filled SVGs staged, contradicting the README. Reproduced — `scripts/drawings.py:check`
+- [x] (suggestion) After an aborted commit (empty message), the hook-staged PNG counts as a "staged edit" and the next commit stops; treat a staged PNG carrying a valid own fingerprint as replaceable — `scripts/drawings.py:staged_png_edits`
 - [ ] (suggestion) Ctrl-C during an export leaves filled SVGs staged (no rollback on interrupt) — `scripts/drawings.py:check`
 - [ ] (suggestion, pre-existing) Tracked PNG with an unstaged hand edit that keeps the fingerprint chunk is replaced silently (`replaced`) — `scripts/drawings.py:unstaged_pngs`
 - [ ] (suggestion) ask_title: no timeout; reads may take several lines at once on a non-canonical tty; leftover .fill-tmp/.export-tmp not gitignored — `scripts/drawings.py:ask_title`
