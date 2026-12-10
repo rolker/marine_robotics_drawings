@@ -67,9 +67,10 @@ skipped when it is not installed. The workspace settings still say
   (`/dev/tty`; the tests point `DRAWINGS_TTY` at a pseudo-terminal or at
   nothing, so no test waits on a real one), re-exports stale PNGs, stages
   the filled SVGs and PNGs and lets the commit go on. Every check that can
-  stop the commit runs before it asks or writes; a failed write or export
-  puts the filled drawings back. Under `git commit <paths>` (a temporary
-  index) it only reports and exports, as before.
+  stop the commit runs before it asks or writes; a failed write, export or
+  PNG stage puts the filled drawings back, except one saved again since the
+  fill. Under `git commit <paths>` (a temporary index) it only reports and
+  exports, as before.
 
 Do not open Inkscape's window; its command line is headless.
 

@@ -7,7 +7,8 @@
 # are staged. It stops instead when it cannot fix something (no terminal for
 # a title, a partly staged drawing, a PNG with unstaged or staged changes,
 # no Inkscape), and with `git commit <paths>`, where it only exports and
-# asks you to stage. Every such check runs before it asks or writes
-# anything, and a failed write or export puts the filled drawings back.
+# asks you to stage. Every such check (ignored PNG paths included) runs
+# before it asks or writes anything, and a failed write, export or PNG stage
+# puts the filled drawings back, except one saved again since the fill.
 top=$(git rev-parse --show-toplevel) || exit 1
 exec python3 "$top/scripts/drawings.py" check --fix

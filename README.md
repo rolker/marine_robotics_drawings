@@ -57,18 +57,26 @@ can, stages the result and lets the commit go on:
      Inkscape, say): stage it and commit again.
 
    Every check that can stop the commit, these and the PNG checks in 4
-   (Inkscape installed included), runs before the hook asks or writes
-   anything. The writes are all or nothing: if writing one drawing fails,
-   or an export fails after the fill, the filled drawings are put back on
-   disk and in the index as they were. A stopped commit leaves the drawings
-   as they were; a PNG exported before a later export failed may be left on
-   disk, unstaged, and the next commit stages it as already exported.
+   (Inkscape installed and ignore rules included), runs before the hook asks
+   or writes anything. The writes are all or nothing: if writing one drawing
+   fails, or an export or the final staging of the PNGs fails after the
+   fill, the filled drawings are put back on disk and in the index as they
+   were. A stopped commit leaves the drawings as they were, with two
+   exceptions: a drawing saved again in Inkscape after the hook filled it
+   (during the export) is your newer version, so it is left as saved, with
+   its filled copy still staged, and the hook names it; and a PNG exported
+   before a later export failed may be left on disk, unstaged, and the next
+   commit stages it as already exported.
 4. If a staged SVG's PNG is missing or out of date, the hook exports it with
    headless Inkscape (page area, 300 DPI), stages it and lets the commit go
    on, listing the PNGs it staged. Look at them after the commit; if one is
    wrong, fix the drawing and commit again (or `git commit --amend`). If the
    SVG on disk differs from the staged one, it stops without exporting:
    stage or stash the rest first, since the export reads the file on disk.
+   This is checked again at the export itself, so a drawing saved while the
+   hook waits for another drawing's title is not exported either. A PNG
+   whose path an ignore rule matches stops the commit too, since `git add`
+   would refuse it; the hook names the rule.
    It compares them as git does, so line ends that `core.autocrlf` or an
    `eol` attribute converts are not a difference. A PNG on disk with changes
    that are not staged (or an untracked one) is handled by its fingerprint
@@ -92,7 +100,12 @@ can, stages the result and lets the commit go on:
    temporary index that git drops when the commit stops: exporting over it
    would lose the change. To let the hook export, discard the change
    (`git restore --staged --worktree -- <name>.png`), or commit the PNG
-   change on its own first.
+   change on its own first. The exception is a PNG the hook staged itself
+   for a commit that was then abandoned (an empty commit message, say): one
+   that carries a fingerprint, neither of the drawing as last committed nor
+   of another drawing, is replaced by the new export. A PNG edited by hand
+   from the committed one keeps that commit's fingerprint and still stops
+   the commit.
 
 `git commit <paths>` (naming the files to commit) runs the hook on a
 temporary index: what a hook stages there would be committed but left out
