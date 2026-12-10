@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   width="325.49536mm"
+   height="210.26498mm"
+   viewBox="0 0 325.49536 210.26498"
+   version="1.1"
+   id="svg5"
+   xml:space="preserve"
+   inkscape:version="1.2.2 (b0a8486541, 2022-12-01)"
+   sodipodi:docname="bizzyboat.svg"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns:xlink="http://www.w3.org/1999/xlink"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title>BizzyBoat ASV side view</dc:title>
+        <dc:date>2026</dc:date>
+        <dc:creator>
+          <cc:Agent>
+            <dc:title>Roland Arsenault</dc:title>
+          </cc:Agent>
+        </dc:creator>
+        <dc:rights>
+          <cc:Agent>
+            <dc:title>Copyright Roland Arsenault</dc:title>
+          </cc:Agent>
+        </dc:rights>
+        <cc:license
+           rdf:resource="https://creativecommons.org/licenses/by-sa/4.0/" />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata><sodipodi:namedview
+     id="namedview7"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:document-units="mm"
+     showgrid="true"
+     inkscape:zoom="0.92370266"
+     inkscape:cx="535.88673"
+     inkscape:cy="354.55132"
+     inkscape:window-width="2150"
+     inkscape:window-height="1562"
+     inkscape:window-x="345"
+     inkscape:window-y="323"
+     inkscape:window-maximized="0"
+     inkscape:current-layer="layer3"><inkscape:grid
+       type="xygrid"
+       id="grid591"
+       units="mm"
+       spacingx="1"
+       spacingy="1"
+       originx="-3.154297e-07"
+       originy="60.265004" /></sodipodi:namedview><defs
+     id="defs2" /><g
+     inkscape:label="Echoboat"
+     inkscape:groupmode="layer"
+     id="layer1"
+     transform="translate(35.894852,-60.177693)"><image
+       preserveAspectRatio="none"
+       inkscape:svg-dpi="300"
+       width="325.49536"
+       height="149.99997"
+       xlink:href="seafloor_echoboat_240.svg"
+       id="image216"
+       x="-35.894852"
+       y="120.4427" /></g><g
+     inkscape:groupmode="layer"
+     id="layer2"
+     inkscape:label="Starlink"
+     transform="translate(35.894852,-60.177693)"><image
+       preserveAspectRatio="none"
+       inkscape:svg-dpi="300"
+       width="37.229897"
+       height="9.7697124"
+       xlink:href="starlink.svg"
+       id="image508"
+       x="-18.124748"
+       y="120.4427"
+       style="stroke-width:0.354885" /></g><g
+     inkscape:groupmode="layer"
+     id="layer3"
+     inkscape:label="Cameras"
+     transform="translate(35.894852,-60.177693)"><path
+       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:0.264583px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1"
+       d="m 168.97265,130.3102 -10e-6,-70.000003 h 5 l 10e-6,70.000003 z"
+       id="path647"
+       sodipodi:nodetypes="ccccc" /><rect
+       style="fill:#7c7c7d;fill-opacity:1;stroke:#000000;stroke-width:0.264999"
+       id="rect1302"
+       width="5"
+       height="10"
+       x="173.97264"
+       y="60.310192"
+       rx="2.4545491"
+       ry="1.8888906" /><rect
+       style="fill:#7c7c7d;fill-opacity:1;stroke:#000000;stroke-width:0.264999"
+       id="rect1302-3"
+       width="5"
+       height="10"
+       x="163.97264"
+       y="60.3102"
+       rx="2.4545491"
+       ry="1.8888906" /></g></svg>

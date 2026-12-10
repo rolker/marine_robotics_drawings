@@ -2,9 +2,9 @@
 <!-- Created with Inkscape (http://www.inkscape.org/) -->
 
 <svg
-   width="300mm"
-   height="150mm"
-   viewBox="0 0 300 150"
+   width="241.01721mm"
+   height="111mm"
+   viewBox="0 0 241.01721 111"
    version="1.1"
    id="svg21"
    inkscape:version="1.2.2 (b0a8486541, 2022-12-01)"
@@ -12,8 +12,12 @@
    xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
    xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
    xmlns="http://www.w3.org/2000/svg"
-   xmlns:svg="http://www.w3.org/2000/svg">
-  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   xmlns:svg="http://www.w3.org/2000/svg"
+   xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+   xmlns:cc="http://creativecommons.org/ns#"
+   xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <metadata
+     id="metadata1569">
     <rdf:RDF>
       <cc:Work
          rdf:about="">
@@ -49,11 +53,11 @@
      inkscape:document-units="mm"
      showgrid="true"
      inkscape:zoom="1.39"
-     inkscape:cx="506.47482"
-     inkscape:cy="260.07194"
+     inkscape:cx="379.4964"
+     inkscape:cy="130.57554"
      inkscape:window-width="2268"
      inkscape:window-height="1346"
-     inkscape:window-x="1679"
+     inkscape:window-x="1572"
      inkscape:window-y="497"
      inkscape:window-maximized="0"
      inkscape:current-layer="layer6">
@@ -62,14 +66,17 @@
        id="grid25"
        units="mm"
        spacingx="0.99999999"
-       spacingy="0.99999999" />
+       spacingy="0.99999999"
+       originx="-29.11934"
+       originy="-34.500004" />
   </sodipodi:namedview>
   <defs
      id="defs18" />
   <g
      inkscape:label="Hull"
      inkscape:groupmode="layer"
-     id="layer1">
+     id="layer1"
+     transform="translate(-29.119341,-34.500004)">
     <path
        style="fill:#ffca00;fill-opacity:1;stroke:#000000;stroke-width:0.264583px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1"
        d="M 29.999999,94.999999 270,95.000001 c 0,0 -1.29668,40.917499 -5,39.999999 -65,0 -202.000002,0 -230.000001,0 -8.602326,0 -5,-40.000001 -5,-40.000001 z"
@@ -85,8 +92,8 @@
      inkscape:groupmode="layer"
      id="layer2"
      inkscape:label="Bumpers"
-     transform="matrix(0.99171392,0,0,0.99842948,0.74691675,-0.40262873)"
-     style="stroke-width:1.005;fill:#000000;fill-opacity:1">
+     transform="matrix(0.99171392,0,0,0.99842948,-28.372424,-34.902633)"
+     style="fill:#000000;fill-opacity:1;stroke-width:1.005">
     <rect
        style="opacity:1;fill:#000000;fill-opacity:1;stroke:#ffffff;stroke-width:1.005;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:0.784314"
        id="rect2114"
@@ -101,7 +108,8 @@
      inkscape:groupmode="layer"
      id="layer3"
      inkscape:label="Frame"
-     style="fill:#000000;fill-opacity:0.35385382">
+     style="fill:#000000;fill-opacity:0.353854"
+     transform="translate(-29.119341,-34.500004)">
     <rect
        style="opacity:1;fill:#000000;fill-opacity:0.353854;stroke:#ffffff;stroke-width:0.99995;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:0.784314"
        id="rect2184"
@@ -135,7 +143,8 @@
   <g
      inkscape:groupmode="layer"
      id="layer4"
-     inkscape:label="GNSS">
+     inkscape:label="GNSS"
+     transform="translate(-29.119341,-34.500004)">
     <ellipse
        style="fill:#ffffff;fill-opacity:1;stroke:#000000;stroke-width:1;stroke-opacity:0.784314"
        id="path1369"
@@ -154,13 +163,15 @@
   <g
      inkscape:groupmode="layer"
      id="layer5"
-     inkscape:label="Mast" />
+     inkscape:label="Mast"
+     transform="translate(-29.119341,-34.500004)" />
   <g
      inkscape:groupmode="layer"
      id="layer6"
-     inkscape:label="Thrusters">
+     inkscape:label="Thrusters"
+     transform="translate(-29.119341,-34.500004)">
     <rect
-       style="fill:#5d5e5f;fill-opacity:1;stroke:#000000;stroke-width:1;stroke-opacity:0.79716855"
+       style="fill:#5d5e5f;fill-opacity:1;stroke:#000000;stroke-width:1;stroke-opacity:0.797169"
        id="rect5104"
        width="15"
        height="5"
@@ -169,7 +180,7 @@
        rx="2.4545491"
        ry="1.8888906" />
     <path
-       style="fill:#5d5e5f;stroke:#000000;stroke-width:0.265;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1;fill-opacity:1;stroke-dasharray:none"
+       style="fill:#5d5e5f;fill-opacity:1;stroke:#000000;stroke-width:0.265;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1"
        d="m 39.999999,135 v 5 H 50 v -5 z"
        id="path5834" />
   </g>

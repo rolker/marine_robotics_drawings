@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   xmlns:dc="http://purl.org/dc/elements/1.1/"
+   xmlns:cc="http://creativecommons.org/ns#"
+   xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+   xmlns:svg="http://www.w3.org/2000/svg"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:xlink="http://www.w3.org/1999/xlink"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   width="112.62524mm"
+   height="118.44216mm"
+   viewBox="0 0 112.62524 118.44216"
+   version="1.1"
+   id="svg8"
+   inkscape:version="0.92.5 (2060ec1f9f, 2020-04-08)"
+   sodipodi:docname="mobile_lab.svg"
+   inkscape:export-filename="/home/roland/Documents/Drawings/mobile_lab.png"
+   inkscape:export-xdpi="96"
+   inkscape:export-ydpi="96">
+  <defs
+     id="defs2" />
+  <sodipodi:namedview
+     id="base"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageopacity="0.0"
+     inkscape:pageshadow="2"
+     inkscape:zoom="1.4"
+     inkscape:cx="51.034637"
+     inkscape:cy="369.8861"
+     inkscape:document-units="mm"
+     inkscape:current-layer="layer2"
+     showgrid="false"
+     inkscape:window-width="2268"
+     inkscape:window-height="1498"
+     inkscape:window-x="885"
+     inkscape:window-y="320"
+     inkscape:window-maximized="0" />
+  <metadata
+     id="metadata5">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title>Mobile lab trailer with antenna mast</dc:title>
+        <dc:date>2022</dc:date>
+        <dc:creator>
+          <cc:Agent>
+            <dc:title>Roland Arsenault</dc:title>
+          </cc:Agent>
+        </dc:creator>
+        <dc:rights>
+          <cc:Agent>
+            <dc:title>Copyright Roland Arsenault</dc:title>
+          </cc:Agent>
+        </dc:rights>
+        <cc:license
+           rdf:resource="https://creativecommons.org/licenses/by-sa/4.0/" />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <g
+     inkscape:groupmode="layer"
+     id="layer2"
+     inkscape:label="Trailer"
+     style="opacity:1"
+     transform="translate(-34.666536,-80.530482)">
+    <rect
+       style="opacity:1;fill:#000000;fill-opacity:1;stroke:#0a0506;stroke-width:1.06500006;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:0.98584906"
+       id="rect830"
+       width="14.835566"
+       height="2.4095981"
+       x="39.026043"
+       y="192.25334" />
+    <rect
+       style="opacity:1;fill:#9c9c9c;fill-opacity:1;stroke:#000000;stroke-width:0.465;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:0.95754718"
+       id="rect872"
+       width="1.3363476"
+       height="75.236374"
+       x="74.033661"
+       y="82.917107"
+       ry="0.63500524"
+       rx="0" />
+    <rect
+       style="opacity:1;fill:#ffffff;fill-opacity:1;stroke:#000000;stroke-width:0.86500001;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:0.95754718"
+       id="rect876"
+       width="7.4177828"
+       height="2.0079985"
+       x="70.988647"
+       y="80.962982"
+       ry="0.63500524"
+       rx="0" />
+    <path
+       style="opacity:1;fill:#f8f8f8;fill-opacity:1;stroke:#0a0506;stroke-width:1.06500006;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:0.98584906"
+       d="m 53.672619,158.47173 h 93.076631 l -0.66145,35.43526 -25.59133,0.1019 c -0.3255,-2.04017 -1.78689,-4.04694 -4.75168,-4.01577 -2.68921,-0.11342 -4.07548,1.57715 -4.96063,4.06957 l -1.37064,-0.002 c -0.34523,-2.6863 -1.92659,-4.30352 -4.8443,-4.35053 -2.59032,0.0208 -5.218739,0.82287 -5.450499,4.33553 l -45.446102,-0.42218 z"
+       id="rect827"
+       inkscape:connector-curvature="0"
+       sodipodi:nodetypes="ccccccccccc" />
+    <rect
+       style="opacity:1;fill:#000000;fill-opacity:1;stroke:#0a0506;stroke-width:1.06500006;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:0.98584906"
+       id="rect832"
+       width="4.7247024"
+       height="1.6063988"
+       x="35.199036"
+       y="191.11942" />
+    <ellipse
+       style="opacity:1;fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:0.98160428;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:0.95754718"
+       id="path834"
+       cx="104.2804"
+       cy="194.88983"
+       rx="3.7395818"
+       ry="3.4645538" />
+    <ellipse
+       style="opacity:1;fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:0.98160428;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:0.95754718"
+       id="path834-3"
+       cx="115.70795"
+       cy="195.01729"
+       rx="3.7395818"
+       ry="3.4645538" />
+    <ellipse
+       style="opacity:1;fill:#9a9a9a;fill-opacity:1;stroke:#000000;stroke-width:1.23632848;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:0.95754718"
+       id="path851"
+       cx="104.20331"
+       cy="194.911"
+       rx="2.4656749"
+       ry="2.4774868" />
+    <ellipse
+       style="opacity:1;fill:#9a9a9a;fill-opacity:1;stroke:#000000;stroke-width:1.23632848;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:0.95754718"
+       id="path851-6"
+       cx="115.61346"
+       cy="194.87555"
+       rx="2.4656749"
+       ry="2.4774868" />
+    <rect
+       style="opacity:1;fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:1.06500006;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:0.95754718"
+       id="rect868"
+       width="0.53453904"
+       height="9.0203466"
+       x="40.090431"
+       y="189.08992" />
+    <rect
+       style="opacity:1;fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:0.97469884;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:0.95754718"
+       id="rect870"
+       width="8.8696642"
+       height="4.3105645"
+       x="105.98327"
+       y="168.9537"
+       ry="0.63500619" />
+  </g>
+</svg>
