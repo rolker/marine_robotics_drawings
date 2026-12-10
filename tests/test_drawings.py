@@ -21,6 +21,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import textwrap
 import tempfile
 import unittest
 import unittest.mock
@@ -1845,6 +1846,120 @@ class HookTest(TempRepoCase):
         self.assertEqual(drawings.index_blob(self.repo.path, "a.png"), edited)
         self.assertEqual(self.repo.read("a.png"), ready)
         self.assertEqual(self.head("a.svg"), make_svg(COMPLETE))
+
+    def test_other_drawing_saved_during_title_prompt_not_exported(self):
+        # b.svg needs only an export; saving it while a.svg's title is asked
+        # must not commit a PNG of the unstaged version under b's staged
+        # fingerprint.
+        self.repo.write("author.toml", AUTHOR)
+        a = make_svg(EMPTY)
+        b = make_svg(COMPLETE, width=5)
+        self.repo.write("a.svg", a)
+        self.repo.write("b.svg", b)
+        self.repo.add("a.svg", "b.svg")
+        saved = make_svg(COMPLETE, width=8)
+        master, slave = pty.openpty()
+        try:
+            env = dict(os.environ, **dict(self.env, **{drawings.TTY_ENV: os.ttyname(slave)}))
+            proc = subprocess.Popen(["git", "commit", "-q", "-m", "c"], cwd=self.repo.path,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                    text=True, env=env)
+            shown = b""
+            while b"Title for a.svg" not in shown:
+                self.assertTrue(select.select([master], [], [], 30)[0], "no prompt")
+                shown += os.read(master, 4096)
+            self.repo.write("b.svg", saved)                # Inkscape saves b meanwhile
+            os.write(master, b"A boat\n")
+            _, err = proc.communicate(timeout=60)
+        finally:
+            os.close(master)
+            os.close(slave)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("b.svg differs from its staged copy", err)
+        self.assertIsNone(self.head("b.png"))
+        self.assertIsNone(self.head("b.svg"))
+        self.assertEqual(self.repo.read("b.svg"), saved)
+        self.assertEqual(self.repo.read("a.svg"), a)       # the fill was put back
+        self.assertEqual(drawings.index_blob(self.repo.path, "a.svg"), a)
+
+    def test_save_during_export_not_undone(self):
+        # The export stops because the drawing changed under it; putting the
+        # pre-fill bytes back would throw that save away.
+        self.repo.write("author.toml", AUTHOR)
+        svg = make_svg(TITLE)
+        self.repo.write("a.svg", svg)
+        self.repo.add("a.svg")
+        fake = self.bin / "inkscape"
+        fake.write_text(fake.read_text() + textwrap.dedent("""
+            svg = [a for a in args if a.endswith(".svg")][0]
+            with open(svg, "ab") as f:
+                f.write(b"<!-- saved in Inkscape -->\\n")
+            """))
+        result = self.commit(self.env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("changed during the export", result.stderr)
+        self.assertIn("saved again after the hook filled them", result.stderr)
+        on_disk = self.repo.read("a.svg")
+        self.assertTrue(on_disk.endswith(b"<!-- saved in Inkscape -->\n"))
+        self.assertEqual(drawings.metadata_problems(on_disk), [])   # the filled save
+        self.assertIsNone(self.head("a.svg"))
+
+    def test_ignored_png_stops_before_filling(self):
+        self.repo.write("author.toml", AUTHOR)
+        svg = make_svg(TITLE)
+        self.repo.write("a.svg", svg)
+        self.repo.add("a.svg")
+        exclude = self.repo.path / ".git" / "info" / "exclude"
+        exclude.write_text(exclude.read_text() + "a.png\n")
+        result = self.commit(self.env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("match an ignore rule", result.stderr)
+        self.assertIn("a.png (.git/info/exclude:", result.stderr)
+        self.assertEqual(self.repo.read("a.svg"), svg)
+        self.assertEqual(drawings.index_blob(self.repo.path, "a.svg"), svg)
+        self.assertEqual(self.exports(), 0)
+
+    def test_failed_png_stage_puts_the_filled_drawing_back(self):
+        self.repo.write("author.toml", AUTHOR)
+        svg = make_svg(TITLE)
+        self.repo.write("a.svg", svg)
+        self.repo.add("a.svg")
+        real_stage = drawings.stage
+
+        def png_stage_fails(root, paths):
+            if any(p.endswith(".png") for p in paths):
+                raise drawings.DrawingsError("git add -- a.png failed: refused")
+            real_stage(root, paths)
+
+        with unittest.mock.patch.dict(os.environ, self.env), \
+                unittest.mock.patch.object(drawings, "stage", png_stage_fails):
+            code, _, err = run_quiet(drawings.check, [], False,
+                                     cwd=str(self.repo.path), fix=True)
+        self.assertEqual(code, "error")                 # main() reports it, exit 1
+        self.assertIn("git add -- a.png failed", err)
+        self.assertIn("The exported PNGs are on disk, not staged:\n  a.png", err)
+        self.assertIn("put back as they were", err)
+        self.assertEqual(self.repo.read("a.svg"), svg)
+        self.assertEqual(drawings.index_blob(self.repo.path, "a.svg"), svg)
+
+    def test_png_staged_by_an_abandoned_commit_is_replaced(self):
+        # The hook stages a PNG, then the commit is abandoned (here the
+        # editor fails). That PNG is the hook's own export, not a user's edit:
+        # after the drawing changes again, the next commit replaces it.
+        v0, _ = self.committed_with_png()
+        self.repo.write("a.svg", make_svg(COMPLETE, width=4))
+        self.repo.add("a.svg")
+        env = dict(self.env, GIT_EDITOR="false")
+        abandoned = self.repo.git("commit", "-q", check=False, env=env)
+        self.assertNotEqual(abandoned.returncode, 0)
+        self.assertIsNotNone(drawings.index_blob(self.repo.path, "a.png"))
+        self.assertNotEqual(drawings.index_blob(self.repo.path, "a.png"), self.head("a.png"))
+        v2 = make_svg(COMPLETE, width=6)
+        self.repo.write("a.svg", v2)
+        self.repo.add("a.svg")
+        result = self.commit(self.env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_committed_png("a.png", v2)
 
     def test_failed_png_write_leaves_the_old_png(self):
         old = make_png("0" * 64)
